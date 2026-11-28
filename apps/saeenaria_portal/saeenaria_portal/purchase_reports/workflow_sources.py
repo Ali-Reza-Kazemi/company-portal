@@ -42,7 +42,7 @@ def load_inventory(end, sales_start):
         snapshots = month_ends(end)
         monthly = rows(conn, balance_sql(snapshots), tuple(snapshots))
         sales_sql = QUERIES["FactSales"]["sql"].rstrip(";")
-        sales = rows(conn, "SELECT src.ItemCode,src.StockId,src.StockTitle,src.Quantity,src.DocumentDate,src.JalaliYear,src.JalaliMonthNumber FROM (" + sales_sql + ") src WHERE src.DocumentDate >= %s AND src.DocumentDate < %s", (sales_start, end + timedelta(days=1)))
+        sales = rows(conn, "SELECT src.DocumentType,src.DocumentId,src.ItemCode,src.ItemTitle,src.StockId,src.StockTitle,src.Quantity,src.DocumentDate,src.JalaliYear,src.JalaliMonthNumber FROM (" + sales_sql + ") src WHERE src.DocumentDate >= %s AND src.DocumentDate < %s", (sales_start, end + timedelta(days=1)))
         items = rows(conn, QUERIES["SepidarItems"]["sql"])
     return inventory, sales, monthly, items
 

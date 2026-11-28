@@ -9,6 +9,8 @@ from datetime import date
 from decimal import Decimal, ROUND_CEILING
 import re
 
+SEDIMENT_BASELINE_DATE = date(2026, 8, 6)  # 1405/05/15
+
 
 DEFAULTS = {
     "دوره بررسی فروش": 36, "زمان تأمین": 3, "پوشش هدف": 4,
@@ -26,6 +28,34 @@ def text(value):
 def is_service_item(title):
     title=text(title)
     return bool(re.search(r"[（(]\s*KH\s*[)）]|سیم[\s\u200c]*پیچی", title, re.IGNORECASE))
+
+
+def repair_document_keys(sales, config=None):
+    """Identify full repair documents from service lines and sales-portal decisions."""
+    config = config or {}
+    result = {
+        str(row.get("DocumentType")) + ":" + str(row.get("DocumentId"))
+        for row in sales
+        if row.get("DocumentType") and row.get("DocumentId") is not None
+        and (is_service_item(row.get("ItemTitle")) or "kh" in text(row.get("ItemTitle")).casefold())
+    }
+    result.update(
+        identity for identity, record in config.get("document_types", {}).items()
+        if record.get("type") == "repair"
+    )
+    result.update(
+        identity for identity, record in config.get("invoices", {}).items()
+        if record.get("channel") == "after_sales"
+    )
+    return result
+
+
+def exclude_repair_invoice_sales(sales, config=None):
+    repair_keys = repair_document_keys(sales, config)
+    return [
+        row for row in sales
+        if str(row.get("DocumentType")) + ":" + str(row.get("DocumentId")) not in repair_keys
+    ]
 
 
 def key(value):

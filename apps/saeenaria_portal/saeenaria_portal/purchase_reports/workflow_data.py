@@ -11,6 +11,7 @@ from . import workflow_sources as source
 from .calculations import (
     calculate,
     convert_mapping,
+    exclude_repair_invoice_sales,
     key,
     number,
     settings_values,
@@ -164,6 +165,8 @@ def build_payload(kind):
         12,
     )
     inventory, sales, monthly, items = source.load_inventory(end, shift_months(start, -lookback))
+    from saeenaria_portal.sales_reports.service import settings as sales_settings
+    sales = exclude_repair_invoice_sales(sales, sales_settings())
     inventory.sort(key=lambda r: (str(r["StockId"]), key(r["ItemCode"])))
     from . import product_catalog
 

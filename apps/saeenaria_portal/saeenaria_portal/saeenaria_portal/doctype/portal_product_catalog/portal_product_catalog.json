@@ -16,6 +16,10 @@
     "order_control",
     "orderable",
     "notes",
+    "manual_sediment_from",
+    "manual_sediment_until",
+    "manual_sediment_reason",
+    "manual_sediment_history",
     "source_present",
     "needs_completion",
     "source_updated_at",
@@ -75,6 +79,31 @@
       "fieldname": "notes",
       "label": "توضیحات",
       "fieldtype": "Small Text"
+    },
+    {
+      "fieldname": "manual_sediment_from",
+      "label": "تعیین دستی رسوب از تاریخ",
+      "fieldtype": "Date",
+      "description": "فروش این کالا از این تاریخ در گزارش فروش کالاهای رسوبی لحاظ می‌شود."
+    },
+    {
+      "fieldname": "manual_sediment_until",
+      "label": "تاریخ خروج دستی از رسوب",
+      "fieldtype": "Date",
+      "description": "تعیین دستی تا روز قبل فعال است؛ از تاریخ خروج شرایط رسوب دوباره خودکار بررسی می‌شود و سابقه حفظ می‌شود."
+    },
+    {
+      "fieldname": "manual_sediment_reason",
+      "label": "علت تعیین دستی رسوب",
+      "fieldtype": "Data",
+      "length": 250
+    },
+    {
+      "fieldname": "manual_sediment_history",
+      "label": "تاریخچه بازه‌های رسوب دستی",
+      "fieldtype": "Long Text",
+      "read_only": 1,
+      "description": "بازه‌های ورود و خروج برای حفظ تاریخچه فروش کارشناسان."
     },
     {
       "fieldname": "source_present",

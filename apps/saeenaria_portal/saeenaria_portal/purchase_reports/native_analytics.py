@@ -1,7 +1,7 @@
 """Inventory/customer reports calculated from Sepidar facts and portal policy only."""
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from .calculations import (
@@ -10,6 +10,7 @@ from .calculations import (
     is_service_item,
     key,
     number,
+    SEDIMENT_BASELINE_DATE,
     settings_values,
     shift_months,
     text,
@@ -45,6 +46,19 @@ def add_sale(row, quantity, value):
 
 def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, today, weeks=12):
     mapping = {key(row["ItemCode"]): row for row in convert_mapping(mapping_rows)}
+    manual_sediment = {}
+    for source in mapping_rows:
+        periods = source.get("ManualSedimentPeriods") or []
+        from_date = source.get("ManualSedimentFrom")
+        until_date = day(source["ManualSedimentUntil"]) if source.get("ManualSedimentUntil") else None
+        if not periods and (from_date or until_date):
+            periods = [{"from": from_date or SEDIMENT_BASELINE_DATE.isoformat(), "until": until_date.isoformat() if until_date else None,
+                        "reason": source.get("ManualSedimentReason") or "تعیین دستی مدیریت", "mode": "manual" if from_date else "auto",
+                        "closed_by_manual": bool(until_date)}]
+        if periods:
+            code = key(source.get("کد مرجع دستی") or source.get("کد کالا"))
+            manual_sediment[code] = [{"from": day(p["from"]), "until": day(p["until"]) if p.get("until") else None,
+                                      "reason": text(p.get("reason"))} for p in periods]
     service_codes = {
         key(row.get("ItemCode"))
         for row in [*inventory, *sales]
@@ -66,23 +80,58 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
             prices[code] = max(prices.get(code, Decimal(0)), number(row["UnitPrice"]))
     policy = settings_values(settings_rows)
     cutoff = shift_months(today, -int(policy["پنجره تأیید بازگشت فروش"]))
+    baseline_cutoff = shift_months(SEDIMENT_BASELINE_DATE, -int(policy["پنجره تأیید بازگشت فروش"]))
+    historical_sediment = {
+        (str(row.get("StockId")), key(row.get("ItemCode"))): row
+        for row in calculated.get("sediment_baseline_orders", [])
+        if row.get("StockId") is not None
+        and key(row.get("ItemCode")) == key(row.get("EffectiveReference"))
+        and number(row.get("ReferenceInventoryQty")) > 0
+        and row.get("SedimentReason") != "عادی"
+    }
+    historical_end_dates = calculated.get("sediment_baseline_end_dates", {})
     sediment = []
+    baseline_sales_only = []
+    manual_sales_only = []
     for row in calculated["orders"]:
         ref = key(row["ItemCode"])
-        if (
-            row.get("StockId") is None
-            or ref != key(row["EffectiveReference"])
-            or ref in service_codes
-            or number(row["ReferenceInventoryQty"]) <= 0
-            or row["SedimentReason"] == "عادی"
-        ):
+        override = manual_sediment.get(ref)
+        active_period = next((p for p in reversed(override or []) if p["from"] <= today and (p["until"] is None or today < p["until"])), None)
+        manual_active = bool(active_period and active_period.get("mode") != "auto")
+        last_period = override[-1] if override else None
+        manual_exited = bool(last_period and last_period.get("closed_by_manual") and not last_period.get("released") and last_period.get("until") and today >= last_period["until"] and not manual_active)
+        baseline = historical_sediment.get((str(row.get("StockId")), ref)) if not override else None
+        baseline_candidate = baseline is not None
+        current_active = number(row["ReferenceInventoryQty"]) > 0 and row["SedimentReason"] != "عادی"
+        historical_active = baseline_candidate and current_active
+        baseline_key = str(row.get("StockId")) + "|" + ref
+        baseline_end = historical_end_dates.get(baseline_key)
+        if row.get("StockId") is None or ref != key(row["EffectiveReference"]) or ref in service_codes:
+            continue
+        if manual_exited or (override and not current_active and not manual_active):
+            manual_sales_only.append(dict(
+                StockId=row["StockId"], StockTitle=row["StockTitle"], ItemCode=row["ItemCode"],
+                ItemTitle=row["ItemTitle"], Category=row["Category"],
+                SedimentReason="سوابق بازه‌های رسوب دستی",
+                ManualSedimentPeriods=[{"from": p["from"].isoformat(), "until": p["until"].isoformat() if p["until"] else None} for p in override],
+            ))
+        if manual_exited:
+            continue
+        if not manual_active and not current_active and not baseline_candidate:
+            continue
+        if baseline_candidate and not current_active and not manual_active:
+            baseline_sales_only.append(dict(
+                StockId=row["StockId"], StockTitle=row["StockTitle"], ItemCode=row["ItemCode"], ItemTitle=row["ItemTitle"],
+                Category=row["Category"], SedimentReason=baseline["SedimentReason"] + " (مبنای ۱۴۰۵/۰۵/۱۵)",
+                FromHistoricalBaseline=True, HistoricalBaselineThrough=baseline_end,
+            ))
             continue
         previous = max(
             (
                 sale
                 for sale in by_reference[ref]
                 if str(sale.get("StockId")) == str(row["StockId"])
-                and day(sale["DocumentDate"]) < cutoff
+                and day(sale["DocumentDate"]) < (active_period["from"] if manual_active else baseline_cutoff if historical_active else cutoff)
                 and number(sale["Quantity"]) > 0
             ),
             key=lambda sale: day(sale["DocumentDate"]),
@@ -107,7 +156,11 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
                 CoverageMonths=row["CoverageMonths"],
                 MaxAllowedCoverage=policy["حداکثر پوشش مجاز"],
                 ActiveMonthsRecent=row["ActiveMonthsRecent"],
-                SedimentReason=row["SedimentReason"],
+                SedimentReason=("رسوب دستی از " + active_period["from"].isoformat() + (" · " + active_period["reason"] if active_period["reason"] else "")) if manual_active else (baseline["SedimentReason"] + " (مبنای ۱۴۰۵/۰۵/۱۵)") if historical_active else row["SedimentReason"],
+                ManualSedimentPeriods=[{"from": p["from"].isoformat(), "until": p["until"].isoformat() if p["until"] else None} for p in override] if override else None,
+                FromHistoricalBaseline=historical_active and not manual_active,
+                AutoSedimentFrom=override[-1]["until"].isoformat() if manual_exited else SEDIMENT_BASELINE_DATE.isoformat() if not manual_active and not historical_active else None,
+                HistoricalBaselineThrough=baseline_end if historical_active else None,
                 DormancyMonths=months_between(previous_date, today),
                 PreviousSaleJalali=text(previous.get("JalaliDate")) or None if previous else None,
                 OfficialUnitPriceRial=price,
@@ -203,10 +256,26 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
 
     first, end = saturday(today) - timedelta(weeks=weeks), saturday(today)
     daily = {}
-    for item in sediment:
+    for item in [*sediment, *baseline_sales_only, *manual_sales_only]:
         ref = key(item["ItemCode"])
         for sale in by_reference[ref]:
             stamp = day(sale["DocumentDate"])
+            if item.get("ManualSedimentPeriods") and not any(date.fromisoformat(p["from"]) <= stamp and (not p.get("until") or stamp < date.fromisoformat(p["until"])) for p in item["ManualSedimentPeriods"]):
+                continue
+            if item.get("ManualSedimentFrom") and stamp < date.fromisoformat(item["ManualSedimentFrom"]):
+                continue
+            if item.get("ManualSedimentUntil") and stamp >= date.fromisoformat(item["ManualSedimentUntil"]):
+                continue
+            if item.get("AutoSedimentFrom") and stamp < date.fromisoformat(item["AutoSedimentFrom"]):
+                continue
+            if item.get("FromHistoricalBaseline") and stamp < SEDIMENT_BASELINE_DATE:
+                continue
+            if item.get("FromHistoricalBaseline") and item.get("HistoricalBaselineThrough") and stamp > day(item["HistoricalBaselineThrough"]):
+                continue
+            if not item.get("ManualSedimentFrom") and not item.get("FromHistoricalBaseline"):
+                automatic_from = date.fromisoformat(item.get("AutoSedimentFrom") or SEDIMENT_BASELINE_DATE.isoformat())
+                if stamp < automatic_from:
+                    continue
             if str(sale.get("StockId")) != str(item["StockId"]):
                 continue
             expert = text(sale.get("CustomerGroupTitle")) or "بدون کارشناس/نیازمند تعیین گروه"

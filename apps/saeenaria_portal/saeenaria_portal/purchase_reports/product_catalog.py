@@ -8,7 +8,7 @@ from .sources import connection, credentials, rows, QUERIES
 
 DT = 'Portal Product Catalog'
 SETTINGS = 'Portal Product Catalog Settings'
-FIELDS = ['name', 'item_code', 'item_title', 'category', 'reference_code', 'review_status', 'order_control', 'orderable', 'notes', 'source_present', 'needs_completion', 'source_conflict', 'source_titles', 'is_planned', 'modified']
+FIELDS = ['name', 'item_code', 'item_title', 'category', 'reference_code', 'review_status', 'order_control', 'orderable', 'notes', 'manual_sediment_from', 'manual_sediment_until', 'manual_sediment_reason', 'manual_sediment_history', 'source_present', 'needs_completion', 'source_conflict', 'source_titles', 'is_planned', 'modified']
 
 
 def active():
@@ -60,6 +60,10 @@ def mapping_rows():
              'کد مرجع دستی': r.reference_code, 'کد مرجع مؤثر': r.reference_code,
              'وضعیت بررسی': r.review_status, 'کنترل سفارش': r.order_control,
              'کالای سفارش‌پذیر': r.orderable, 'توضیحات': r.notes,
+             'ManualSedimentFrom': str(r.manual_sediment_from) if r.manual_sediment_from else None,
+             'ManualSedimentUntil': str(r.manual_sediment_until) if r.manual_sediment_until else None,
+             'ManualSedimentReason': r.manual_sediment_reason,
+             'ManualSedimentPeriods': json.loads(r.manual_sediment_history or '[]'),
              'CatalogPending': bool(r.needs_completion or r.source_conflict), 'CatalogPlanned':bool(r.is_planned), 'CatalogSourcePresent': bool(r.source_present)} for r in records]
 
 
@@ -122,6 +126,35 @@ def initialize(items=None):
     return {'catalog_items':len(source)}
 
 
+def sync_automatic_sediment_periods(active_codes, today):
+    """Freeze automatic sediment intervals and reopen them only after eligibility returns."""
+    from frappe.utils import getdate
+    active_codes = {key(code) for code in active_codes}
+    changed = 0
+    for row in frappe.get_all(DT, fields=['name','item_code','reference_code','manual_sediment_history'], limit_page_length=0):
+        code = key(row.reference_code or row.item_code)
+        history = json.loads(row.manual_sediment_history or '[]')
+        if not history:
+            continue
+        last = history[-1]
+        is_active = code in active_codes
+        if last.get('mode') == 'auto' and not last.get('until') and not is_active:
+            last['until'] = today.isoformat()
+            last['closed_by_manual'] = False
+        elif last.get('closed_by_manual') and not last.get('released') and last.get('until') and today >= getdate(last['until']) and not is_active:
+            last['released'] = True
+            last['released_on'] = today.isoformat()
+        elif last.get('closed_by_manual') and last.get('released') and is_active:
+            history.append({'from': today.isoformat(), 'until': None, 'reason': 'بازگشت خودکار به شرایط رسوب', 'mode': 'auto'})
+        elif last.get('mode') == 'auto' and last.get('until') and not last.get('closed_by_manual') and is_active:
+            history.append({'from': today.isoformat(), 'until': None, 'reason': 'بازگشت خودکار به شرایط رسوب', 'mode': 'auto'})
+        else:
+            continue
+        frappe.db.set_value(DT, row.name, 'manual_sediment_history', json.dumps(history, ensure_ascii=False), update_modified=True)
+        changed += 1
+    return changed
+
+
 def auto_sync():
     if active():
         frappe.enqueue('saeenaria_portal.purchase_reports.product_catalog.sync_worker',queue='long',timeout=600,job_id='product-catalog:'+frappe.local.site,deduplicate=True)
@@ -176,7 +209,7 @@ def references(search=''):
 
 
 @frappe.whitelist(methods=['POST'])
-def save(name, category, reference_code, order_control='خودکار', notes='', expected_modified=None, review_status='تأیید شده'):
+def save(name, category, reference_code, order_control='خودکار', notes='', expected_modified=None, review_status='تأیید شده', manual_sediment_from=None, manual_sediment_until=None, manual_sediment_reason=''):
     require_edit()
     category, reference_code = text(category), text(reference_code)
     if not category or len(category)>140 or not reference_code or len(reference_code)>100 or any(ord(c)<32 or c in '<>' for c in reference_code) or order_control not in ['خودکار','ممنوع دستی','مجاز دستی'] or review_status not in ['تأیید شده','نیازمند بررسی','غیرفعال']:
@@ -197,7 +230,49 @@ def save(name, category, reference_code, order_control='خودکار', notes='',
             frappe.throw('مرجع را از کالاهای تکمیل‌شده و مرجع اصلی انتخاب کنید؛ زنجیره مرجع مجاز نیست')
         if target.name != doc.name and frappe.db.exists(DT,{'reference_code':doc.item_code,'name':['!=',doc.name]}):
             frappe.throw('این کالا مرجع کالاهای دیگر است؛ ابتدا مرجع کالاهای وابسته را اصلاح کنید تا زنجیره مرجع ایجاد نشود')
-        doc.update({'category': category, 'reference_code':target.item_code,'order_control':order_control,'notes':text(notes)[:2000],'review_status':review_status,'needs_completion':0})
+        from frappe.utils import getdate
+        manual_sediment_from = getdate(manual_sediment_from) if manual_sediment_from else None
+        manual_sediment_until = getdate(manual_sediment_until) if manual_sediment_until else None
+        manual_sediment_reason = text(manual_sediment_reason)[:250]
+        if manual_sediment_reason and not (manual_sediment_from or manual_sediment_until):
+            frappe.throw('برای علت رسوب دستی، تاریخ شروع هم وارد کنید')
+        if manual_sediment_from and manual_sediment_until and manual_sediment_until <= manual_sediment_from:
+            frappe.throw('تاریخ خروج باید بعد از تاریخ شروع رسوب باشد')
+        history = json.loads(doc.manual_sediment_history or '[]')
+        if not history and (doc.manual_sediment_from or doc.manual_sediment_until):
+            from .calculations import SEDIMENT_BASELINE_DATE
+            start = doc.manual_sediment_from or SEDIMENT_BASELINE_DATE
+            history.append({'from': str(start), 'until': str(doc.manual_sediment_until) if doc.manual_sediment_until else None,
+                            'reason': doc.manual_sediment_reason or 'سابقه رسوب دستی قبلی',
+                            'mode': 'manual' if doc.manual_sediment_from else 'auto',
+                            'closed_by_manual': bool(doc.manual_sediment_until)})
+        if manual_sediment_from and manual_sediment_until:
+            period = {'from': manual_sediment_from.isoformat(), 'until': manual_sediment_until.isoformat(), 'reason': manual_sediment_reason, 'mode': 'manual', 'closed_by_manual': True}
+            if history and (not history[-1].get('until') or manual_sediment_from < getdate(history[-1]['until'])):
+                frappe.throw('بازه جدید نباید با بازه قبلی هم‌پوشانی داشته باشد')
+            history.append(period)
+        elif manual_sediment_from:
+            if history and (not history[-1].get('until') or manual_sediment_from < getdate(history[-1]['until'])):
+                frappe.throw('ابتدا تاریخ خروج بازه قبلی را ثبت کنید')
+            history.append({'from': manual_sediment_from.isoformat(), 'until': None, 'reason': manual_sediment_reason, 'mode': 'manual'})
+        elif manual_sediment_until:
+            if history and not history[-1].get('until'):
+                if manual_sediment_until <= getdate(history[-1]['from']):
+                    frappe.throw('تاریخ خروج باید بعد از تاریخ شروع بازه باشد')
+                history[-1]['until'] = manual_sediment_until.isoformat()
+                history[-1]['reason'] = history[-1].get('reason') or manual_sediment_reason
+                history[-1]['closed_by_manual'] = True
+            else:
+                if history:
+                    frappe.throw('بازه رسوب فعالی برای خروج ثبت نشده است؛ برای ورود دوباره، تاریخ شروع جدید را وارد کنید')
+                from .calculations import SEDIMENT_BASELINE_DATE
+                if manual_sediment_until <= SEDIMENT_BASELINE_DATE:
+                    frappe.throw('تاریخ خروج باید بعد از تاریخ مبنای رسوب باشد')
+                history.append({'from': SEDIMENT_BASELINE_DATE.isoformat(), 'until': manual_sediment_until.isoformat(),
+                                'reason': manual_sediment_reason or 'خروج دستی کالای رسوبی خودکار', 'mode': 'auto', 'closed_by_manual': True})
+        doc.update({'category': category, 'reference_code':target.item_code,'order_control':order_control,'notes':text(notes)[:2000],'review_status':review_status,'needs_completion':0,
+                    'manual_sediment_history': json.dumps(history, ensure_ascii=False),
+                    'manual_sediment_from': None, 'manual_sediment_until': None, 'manual_sediment_reason': ''})
         doc.save(ignore_permissions=True)
         frappe.db.commit()
     from .service import _enqueue

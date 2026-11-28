@@ -14,7 +14,7 @@ import frappe
 import jdatetime
 from frappe.rate_limiter import rate_limit
 from saeenaria_portal.csv_safety import safe_csv_cell
-from .calculations import calculate, number, ratio, text, total, is_service_item
+from .calculations import SEDIMENT_BASELINE_DATE, calculate, exclude_repair_invoice_sales, key, number, ratio, text, total, is_service_item
 from .catalog import LABELS, METRICS, REPORTS
 from .native_analytics import build_reports, weekly_sales
 from .sources import credentials, extract_sqlserver, json_default
@@ -79,6 +79,8 @@ def refresh_data(wait=False):
                 from .portal_inputs import read_inputs
                 config = credentials()
                 sql = extract_sqlserver(config)
+                from saeenaria_portal.sales_reports.service import settings as sales_settings
+                sales = exclude_repair_invoice_sales(sql["FactSales"], sales_settings())
                 if product_catalog.active():
                     product_catalog.sync_items(sql["SepidarItems"])
                 else:
@@ -89,9 +91,75 @@ def refresh_data(wait=False):
                 inputs = read_inputs()
                 asof=frappe.utils.getdate(frappe.utils.today())
                 reports = calculate(inputs["ProductMapping"],inputs["IncomingOrders"],inputs["GeneralSettings"],
-                    sql["FactInventory"],sql["FactSales"],sql["FactMonthlyInventory"],sql["SepidarItems"],today=asof)
+                    sql["FactInventory"],sales,sql["FactMonthlyInventory"],sql["SepidarItems"],today=asof)
+                # Preserve the 1405/05/15 award baseline: classify sediment using stock on
+                # that day and the sales history before it, then retain those references
+                # in current reports even if later sales changed today's classification.
+                sediment_baseline_date = SEDIMENT_BASELINE_DATE
+                baseline_stock = {
+                    (str(row.get("StockId")), key(row.get("ItemCode"))): row
+                    for row in sql["FactSedimentBaseline"]
+                    if str(row.get("SnapshotDate"))[:10] == sediment_baseline_date.isoformat()
+                }
+                if not baseline_stock:
+                    raise ValueError("موجودی تاریخی ۱۴۰۵/۰۵/۱۵ از منبع سپیدار دریافت نشد")
+                inventory_metadata = {
+                    (str(row.get("StockId")), key(row.get("ItemCode"))): row
+                    for row in sql["FactInventory"]
+                }
+                baseline_inventory = []
+                for ident, snapshot in baseline_stock.items():
+                    metadata = inventory_metadata.get(ident, {})
+                    baseline_inventory.append({**metadata, **snapshot,
+                        "ItemTitle": metadata.get("ItemTitle") or next((m.get("نام کالا") for m in inputs["ProductMapping"] if key(m.get("کد کالا")) == ident[1]), ""),
+                        "StockTitle": metadata.get("StockTitle") or next((s.get("StockTitle") for s in sql["FactInventory"] if str(s.get("StockId")) == ident[0]), ""),
+                        "Quantity": snapshot.get("ClosingQty")})
+                historical = calculate(inputs["ProductMapping"],inputs["IncomingOrders"],inputs["GeneralSettings"],
+                    baseline_inventory,sales,sql["FactMonthlyInventory"],sql["SepidarItems"],today=sediment_baseline_date)
+                baseline_state = read_snapshot("sediment-baseline-state").get("items", {})
+                current_sediment_keys = {
+                    str(row.get("StockId")) + "|" + key(row.get("ItemCode"))
+                    for row in reports["orders"]
+                    if row.get("StockId") is not None
+                    and key(row.get("ItemCode")) == key(row.get("EffectiveReference"))
+                    and number(row.get("ReferenceInventoryQty")) > 0
+                    and row.get("SedimentReason") != "عادی"
+                }
+                for row in historical["orders"]:
+                    if (row.get("StockId") is None
+                        or key(row.get("ItemCode")) != key(row.get("EffectiveReference"))
+                        or number(row.get("ReferenceInventoryQty")) <= 0
+                        or row.get("SedimentReason") == "عادی"):
+                        continue
+                    identity = str(row.get("StockId")) + "|" + key(row.get("ItemCode"))
+                    previous_state = baseline_state.get(identity, {})
+                    if identity in current_sediment_keys:
+                        through = None
+                    elif previous_state.get("through"):
+                        through = previous_state["through"]
+                    else:
+                        # Freeze this baseline item's sales the first time a refresh
+                        # finds it has left the current sediment conditions.
+                        through = asof.isoformat()
+                    baseline_state[identity] = {"through": through}
+                reports["sediment_baseline_orders"] = historical["orders"]
+                reports["sediment_baseline_end_dates"] = {
+                    identity: entry.get("through") for identity, entry in baseline_state.items()
+                }
+                active_sediment_codes = {
+                    key(row.get("ItemCode")) for row in reports["orders"]
+                    if row.get("StockId") is not None
+                    and key(row.get("ItemCode")) == key(row.get("EffectiveReference"))
+                    and number(row.get("ReferenceInventoryQty")) > 0
+                    and row.get("SedimentReason") != "عادی"
+                }
+                product_catalog.sync_automatic_sediment_periods(active_sediment_codes, asof)
+                inputs["ProductMapping"] = product_catalog.mapping_rows()
                 reports.update(build_reports(inputs["ProductMapping"],inputs["GeneralSettings"],
-                    sql["FactInventory"],sql["FactSales"],reports,asof))
+                    sql["FactInventory"],sales,reports,asof))
+                reports.pop("sediment_baseline_orders", None)
+                reports.pop("sediment_baseline_end_dates", None)
+                write_snapshot("sediment-baseline-state", {"items": baseline_state, "updated_at": now})
                 finished=datetime.now(timezone.utc).isoformat()
                 write_snapshot("combined",{"updated_at":now,"reports":reports,"settings_at":inputs["metadata"],
                     "sediment_sales_daily":reports.pop("sediment_sales_daily"),
@@ -194,7 +262,6 @@ def filtered_rows(name, filters):
                     (str(row.get("StockId")), text(row.get("ReferenceCode"))),
                     "علت در آخرین گزارش رسوب ثبت نشده",
                 )
-        source = [row for row in source if "قطعات یدکی" not in " ".join(text(row.get("Category")).replace("\u200c", " ").split())]
     options = {f: sorted({str(r[f]) for r in source if r.get(f) not in (None, "")}) for f in (
         "StockTitle", "Category", "ExpertGroup", "CustomerTemperature", "MismatchSide", "WeekStart") if any(f in r for r in source)}
     if name == "weekly" and start and end:

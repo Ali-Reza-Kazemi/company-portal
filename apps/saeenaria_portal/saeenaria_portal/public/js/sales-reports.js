@@ -47,7 +47,7 @@ function searchableSelect(id){
  select.syncSearch();
 }
 
-function monthInvoices(){return (state?.snapshot?.invoices||[]).filter(row=>row.date>=state.start&&row.date<=state.end);}
+function monthInvoices(){return (state?.snapshot?.invoices||[]).filter(row=>row.date>=state.start&&row.date<=state.end).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.number??'').localeCompare(String(a.number??''),'en',{numeric:true})||String(a.key).localeCompare(String(b.key)));}
 function monthSuggestions(){const suggestions=state?.snapshot?.suggestions||{};return Object.fromEntries(monthInvoices().filter(row=>!row.excluded&&!row.is_repair&&!row.mapped&&suggestions[row.key]).map(row=>[row.key,suggestions[row.key]]));}
 function ruleMode(id=''){editingRuleId=id;$('save-customer-rule').textContent=id?'ذخیره اصلاحات':'ثبت تغییر مسئول مشتری';$('cancel-customer-rule').hidden=!id;}
 function table(cols,rows){
