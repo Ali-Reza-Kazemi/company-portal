@@ -138,10 +138,19 @@ def sync_automatic_sediment_periods(active_codes, today):
             continue
         last = history[-1]
         is_active = code in active_codes
+        cancelled_from = getdate(last['cancelled_from']) if last.get('cancelled_from') else None
+        waiting_for_cancellation = bool(cancelled_from and today < cancelled_from)
         if last.get('mode') == 'auto' and not last.get('until') and not is_active:
             last['until'] = today.isoformat()
             last['closed_by_manual'] = False
-        elif last.get('closed_by_manual') and not last.get('released') and last.get('until') and today >= getdate(last['until']) and not is_active:
+        elif last.get('closed_by_manual') and cancelled_from and not last.get('released') and today >= cancelled_from:
+            if is_active:
+                history.append({'from': cancelled_from.isoformat(), 'until': None,
+                                'reason': 'لغو خروج دستی؛ بازبینی خودکار شرایط رسوب', 'mode': 'auto'})
+            else:
+                last['released'] = True
+                last['released_on'] = today.isoformat()
+        elif last.get('closed_by_manual') and not last.get('released') and not waiting_for_cancellation and last.get('until') and today >= getdate(last['until']) and not is_active:
             last['released'] = True
             last['released_on'] = today.isoformat()
         elif last.get('closed_by_manual') and last.get('released') and is_active:
@@ -209,7 +218,7 @@ def references(search=''):
 
 
 @frappe.whitelist(methods=['POST'])
-def save(name, category, reference_code, order_control='خودکار', notes='', expected_modified=None, review_status='تأیید شده', manual_sediment_from=None, manual_sediment_until=None, manual_sediment_reason=''):
+def save(name, category, reference_code, order_control='خودکار', notes='', expected_modified=None, review_status='تأیید شده', manual_sediment_from=None, manual_sediment_until=None, manual_sediment_reason='', cancel_manual_exit_from=None):
     require_edit()
     category, reference_code = text(category), text(reference_code)
     if not category or len(category)>140 or not reference_code or len(reference_code)>100 or any(ord(c)<32 or c in '<>' for c in reference_code) or order_control not in ['خودکار','ممنوع دستی','مجاز دستی'] or review_status not in ['تأیید شده','نیازمند بررسی','غیرفعال']:
@@ -233,7 +242,10 @@ def save(name, category, reference_code, order_control='خودکار', notes='',
         from frappe.utils import getdate
         manual_sediment_from = getdate(manual_sediment_from) if manual_sediment_from else None
         manual_sediment_until = getdate(manual_sediment_until) if manual_sediment_until else None
+        cancel_manual_exit_from = getdate(cancel_manual_exit_from) if cancel_manual_exit_from else None
         manual_sediment_reason = text(manual_sediment_reason)[:250]
+        if cancel_manual_exit_from and (manual_sediment_from or manual_sediment_until or manual_sediment_reason):
+            frappe.throw('لغو خروج دستی را جداگانه از ثبت بازه رسوب انجام دهید')
         if manual_sediment_reason and not (manual_sediment_from or manual_sediment_until):
             frappe.throw('برای علت رسوب دستی، تاریخ شروع هم وارد کنید')
         if manual_sediment_from and manual_sediment_until and manual_sediment_until <= manual_sediment_from:
@@ -246,6 +258,17 @@ def save(name, category, reference_code, order_control='خودکار', notes='',
                             'reason': doc.manual_sediment_reason or 'سابقه رسوب دستی قبلی',
                             'mode': 'manual' if doc.manual_sediment_from else 'auto',
                             'closed_by_manual': bool(doc.manual_sediment_until)})
+        if cancel_manual_exit_from:
+            exit_period = next((period for period in reversed(history)
+                                if period.get('closed_by_manual') and period.get('until')
+                                and not period.get('cancelled_from') and not period.get('released')), None)
+            if not exit_period:
+                frappe.throw('برای این کالا خروج دستیِ فعالی برای لغو ثبت نشده است')
+            if cancel_manual_exit_from < getdate(exit_period['until']):
+                frappe.throw('تاریخ لغو خروج باید برابر یا بعد از تاریخ خروج ثبت‌شده باشد')
+            exit_period['cancelled_from'] = cancel_manual_exit_from.isoformat()
+            exit_period['cancelled_by'] = frappe.session.user
+            exit_period['cancelled_at'] = now_datetime().isoformat()
         if manual_sediment_from and manual_sediment_until:
             period = {'from': manual_sediment_from.isoformat(), 'until': manual_sediment_until.isoformat(), 'reason': manual_sediment_reason, 'mode': 'manual', 'closed_by_manual': True}
             if history and (not history[-1].get('until') or manual_sediment_from < getdate(history[-1]['until'])):

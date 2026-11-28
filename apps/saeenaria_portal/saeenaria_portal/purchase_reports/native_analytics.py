@@ -29,6 +29,20 @@ def saturday(value):
     return value - timedelta(days=(value.weekday() - 5) % 7)
 
 
+def sediment_period_end(period):
+    until = period.get("until")
+    cancelled_from = period.get("cancelled_from")
+    return min(until, cancelled_from) if until and cancelled_from and cancelled_from < until else until
+
+
+def report_sediment_periods(periods):
+    return [
+        {"from": period["from"].isoformat(),
+         "until": sediment_period_end(period).isoformat() if sediment_period_end(period) else None}
+        for period in periods
+    ]
+
+
 def weekly_sales(daily_rows, start, end):
     rows = []
     for sale in daily_rows:
@@ -57,8 +71,15 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
                         "closed_by_manual": bool(until_date)}]
         if periods:
             code = key(source.get("کد مرجع دستی") or source.get("کد کالا"))
-            manual_sediment[code] = [{"from": day(p["from"]), "until": day(p["until"]) if p.get("until") else None,
-                                      "reason": text(p.get("reason"))} for p in periods]
+            manual_sediment[code] = [{
+                "from": day(p["from"]),
+                "until": day(p["until"]) if p.get("until") else None,
+                "cancelled_from": day(p["cancelled_from"]) if p.get("cancelled_from") else None,
+                "reason": text(p.get("reason")),
+                "mode": p.get("mode", "manual"),
+                "closed_by_manual": bool(p.get("closed_by_manual")),
+                "released": bool(p.get("released")),
+            } for p in periods]
     service_codes = {
         key(row.get("ItemCode"))
         for row in [*inventory, *sales]
@@ -96,10 +117,13 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
     for row in calculated["orders"]:
         ref = key(row["ItemCode"])
         override = manual_sediment.get(ref)
-        active_period = next((p for p in reversed(override or []) if p["from"] <= today and (p["until"] is None or today < p["until"])), None)
+        active_period = next((p for p in reversed(override or []) if p["from"] <= today and (sediment_period_end(p) is None or today < sediment_period_end(p))), None)
         manual_active = bool(active_period and active_period.get("mode") != "auto")
         last_period = override[-1] if override else None
-        manual_exited = bool(last_period and last_period.get("closed_by_manual") and not last_period.get("released") and last_period.get("until") and today >= last_period["until"] and not manual_active)
+        manual_exited = bool(last_period and last_period.get("closed_by_manual") and not last_period.get("released")
+                             and last_period.get("until") and today >= last_period["until"]
+                             and (not last_period.get("cancelled_from") or today < last_period["cancelled_from"])
+                             and not manual_active)
         baseline = historical_sediment.get((str(row.get("StockId")), ref)) if not override else None
         baseline_candidate = baseline is not None
         current_active = number(row["ReferenceInventoryQty"]) > 0 and row["SedimentReason"] != "عادی"
@@ -113,7 +137,7 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
                 StockId=row["StockId"], StockTitle=row["StockTitle"], ItemCode=row["ItemCode"],
                 ItemTitle=row["ItemTitle"], Category=row["Category"],
                 SedimentReason="سوابق بازه‌های رسوب دستی",
-                ManualSedimentPeriods=[{"from": p["from"].isoformat(), "until": p["until"].isoformat() if p["until"] else None} for p in override],
+                ManualSedimentPeriods=report_sediment_periods(override),
             ))
         if manual_exited:
             continue
@@ -157,7 +181,7 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
                 MaxAllowedCoverage=policy["حداکثر پوشش مجاز"],
                 ActiveMonthsRecent=row["ActiveMonthsRecent"],
                 SedimentReason=("رسوب دستی از " + active_period["from"].isoformat() + (" · " + active_period["reason"] if active_period["reason"] else "")) if manual_active else (baseline["SedimentReason"] + " (مبنای ۱۴۰۵/۰۵/۱۵)") if historical_active else row["SedimentReason"],
-                ManualSedimentPeriods=[{"from": p["from"].isoformat(), "until": p["until"].isoformat() if p["until"] else None} for p in override] if override else None,
+                ManualSedimentPeriods=report_sediment_periods(override) if override else None,
                 FromHistoricalBaseline=historical_active and not manual_active,
                 AutoSedimentFrom=override[-1]["until"].isoformat() if manual_exited else SEDIMENT_BASELINE_DATE.isoformat() if not manual_active and not historical_active else None,
                 HistoricalBaselineThrough=baseline_end if historical_active else None,
