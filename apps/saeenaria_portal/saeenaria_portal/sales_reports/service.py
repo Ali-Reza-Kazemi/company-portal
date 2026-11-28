@@ -218,6 +218,8 @@ def current_snapshot(snap, config, start, end, previous):
                                calc.get('invoices', {}), snap['suggestions'])
         from .repair_sellers import annotate
         annotate(snap['invoices'], facts['sales'], deals, config, metadata)
+        from saeenaria_portal.repair_classification import annotate_share_warnings
+        annotate_share_warnings(snap['invoices'], {**snap.get('sellers', {}), **metadata.get('seller_choices', {})}, snap['suggestions'])
     snap["rows"] = apply_targets(
         snap.get("rows", []),
         config.get("targets", []),

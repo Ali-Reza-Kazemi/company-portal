@@ -10,6 +10,24 @@ from saeenaria_portal.purchase_reports.calculations import calculate, shift_mont
 
 
 class PurchaseCalculations(unittest.TestCase):
+    def test_technician_share_excludes_whole_document_and_keeps_other_sales(self):
+        from saeenaria_portal.purchase_reports.calculations import exclude_repair_invoice_sales
+        sales = [
+            dict(DocumentType='Sale', DocumentId=1, ItemTitle='قطعه', CommissionBrokerPartyIds='8573'),
+            dict(DocumentType='Sale', DocumentId=1, ItemTitle='قطعه دیگر'),
+            dict(DocumentType='Sale', DocumentId=2, ItemTitle='قطعه', CommissionBrokerPartyIds='4415'),
+            dict(DocumentType='Return', DocumentId=1, ItemTitle='قطعه', CommissionBrokerPartyIds='8573'),
+            dict(DocumentType='Return', DocumentId=2, ItemTitle='قطعه'),
+        ]
+        self.assertEqual(exclude_repair_invoice_sales(sales), [sales[2], sales[4]])
+
+    def test_all_company_technicians_are_repair_signals(self):
+        from saeenaria_portal.repair_classification import technician_repair_reason
+        for identity, name in [('8573', 'وحید'), ('4762', 'مهدی'), ('4398', 'حسین')]:
+            with self.subTest(identity=identity):
+                self.assertIn(name, technician_repair_reason({'CommissionBrokerPartyIds': identity}))
+        self.assertIsNone(technician_repair_reason({'CommissionBrokerPartyIds': '14398'}))
+
     def setUp(self):
         self.mapping = [{"کد کالا": "A", "نام کالا": "مرجع", "وضعیت بررسی": "تأیید شده", "کنترل سفارش": "مجاز دستی"},
                         {"کد کالا": "B", "نام کالا": "مشابه", "کد مرجع دستی": "A"}]

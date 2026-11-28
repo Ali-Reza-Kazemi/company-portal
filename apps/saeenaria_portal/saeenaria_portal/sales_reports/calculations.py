@@ -1,6 +1,9 @@
 """Explicit attribution only: a won deal is never counted as an invoice."""
 
 from decimal import Decimal
+
+from saeenaria_portal.repair_classification import technician_repair_reason
+
 from .channels import deal_channel, tagged_customer_names
 from .matching import customer_name
 
@@ -80,6 +83,10 @@ def calculate(sales, deals, activities, config, start, end, previous_start, firs
         document_key(row): "وجود KH در نام ردیف فاکتور"
         for row in sales if "kh" in str(row.get("ItemTitle") or "").casefold()
     }
+    for row in sales:
+        reason = technician_repair_reason(row)
+        if reason:
+            repair_documents[document_key(row)] = reason
     for key, record in config.get('document_types', {}).items():
         if record.get('type') == 'repair':
             repair_documents[key] = 'تعمیرات ثبت‌شده دستی' + (': ' + record['description'] if record.get('description') else '')
@@ -182,6 +189,8 @@ def calculate(sales, deals, activities, config, start, end, previous_start, firs
                     else None
                 ),
                 sale_type_title=row.get("SaleTypeTitle"),
+                commission_share_names=[name.strip() for name in str(row.get('CommissionBrokerNames') or '').split('|') if name.strip()],
+                sepidar_salesperson_name=' '.join(str(row.get(field) or '').strip() for field in ('SalespersonName', 'SalespersonLastName')).strip(),
                 quotation_creator_seller=row.get("QuotationCreatorSeller"),
                 related_customer_name=assignment.get('related_customer_name'),
                 matched_deal_id=(assignment.get('deal_ids') or [None])[0]

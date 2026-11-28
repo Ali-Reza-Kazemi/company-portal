@@ -3,11 +3,13 @@
 Quantities and values retain the source units (money is rial). Missing prices and
 undefined ratios stay None. Defaults below bootstrap the native portal policy.
 """
+import re
 from calendar import monthrange
 from collections import defaultdict
 from datetime import date
-from decimal import Decimal, ROUND_CEILING
-import re
+from decimal import ROUND_CEILING, Decimal
+
+from saeenaria_portal.repair_classification import technician_repair_reason
 
 SEDIMENT_BASELINE_DATE = date(2026, 8, 6)  # 1405/05/15
 
@@ -37,7 +39,8 @@ def repair_document_keys(sales, config=None):
         str(row.get("DocumentType")) + ":" + str(row.get("DocumentId"))
         for row in sales
         if row.get("DocumentType") and row.get("DocumentId") is not None
-        and (is_service_item(row.get("ItemTitle")) or "kh" in text(row.get("ItemTitle")).casefold())
+        and (is_service_item(row.get("ItemTitle")) or "kh" in text(row.get("ItemTitle")).casefold()
+             or technician_repair_reason(row))
     }
     result.update(
         identity for identity, record in config.get("document_types", {}).items()

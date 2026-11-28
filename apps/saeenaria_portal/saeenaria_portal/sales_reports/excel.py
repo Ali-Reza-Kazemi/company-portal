@@ -23,7 +23,7 @@ def export(view, scope='all'):
                'جمع نهایی سپیدار (ریال)','وضعیت انتساب کارشناس فروش','کارشناس فروش تأییدشده','کانال فعلی','کارشناس فروش پیشنهادی',
                'کانال پیشنهادی','شناسه معامله متصل','توضیحات تطبیق','علت تعمیرات','شرح تعمیرات','شناسه سند',
                'کارشناس فروش مرتبط با تعمیرات','وضعیت تأیید کارشناس فروش تعمیرات','منبع انتساب کارشناس تعمیرات','کارشناس فروش پیشنهادی تعمیرات','مسئول خدمات',
-               'آسان ساز فروش','درصد پورسانت آسان‌ساز','پورسانت آسان ساز فروش (ریال)','روش پورسانت آسان‌ساز','توضیح مبلغ دستی','ثبت‌کننده پیش‌فاکتور سپیدار','نوع فاکتور سپیدار']
+               'آسان ساز فروش','درصد پورسانت آسان‌ساز','پورسانت آسان ساز فروش (ریال)','روش پورسانت آسان‌ساز','توضیح مبلغ دستی','ثبت‌کننده پیش‌فاکتور سپیدار','نوع فاکتور سپیدار','نام‌های درصد سهم','کارشناس مقایسه درصد سهم','هشدار درصد سهم']
     grouped = {key:[] for key in TABS}
     for row in snap.get('invoices', []):
         if not view['start'] <= row['date'] <= view['end']:
@@ -48,7 +48,7 @@ def export(view, scope='all'):
             seller_name((row.get('repair_sales_proposal') or {}).get('seller')),seller_name(row.get('seller')) if repair else '',
             (row.get('facilitator') or {}).get('name'),(row.get('facilitator') or {}).get('rate'),(row.get('facilitator') or {}).get('amount'),
             'دستی' if (row.get('facilitator') or {}).get('manual') else 'درصدی',(row.get('facilitator') or {}).get('note'),
-            'برای برگشت از فروش کاربرد ندارد' if row['key'].startswith('Return:') else row.get('quotation_creator_name') or 'نام ثبت‌کننده در دسترس نیست',row.get('sale_type_title') or 'دریافت مجدد لازم است'])
+            'برای برگشت از فروش کاربرد ندارد' if row['key'].startswith('Return:') else row.get('quotation_creator_name') or 'نام ثبت‌کننده در دسترس نیست',row.get('sale_type_title') or 'دریافت مجدد لازم است', '، '.join(row.get('commission_share_names') or []),row.get('share_salesperson_name'),row.get('share_review_warning')])
     stream = BytesIO()
     book = xlsxwriter.Workbook(stream, {'in_memory':True,'strings_to_formulas':False,'strings_to_urls':False})
     heading = book.add_format({'bold':True,'bg_color':'#244195','font_color':'#FFFFFF','text_wrap':True,'valign':'vcenter'})

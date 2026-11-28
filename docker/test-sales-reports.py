@@ -15,6 +15,33 @@ from saeenaria_portal.sales_reports.didar import Client, DidarError, local_time
 
 
 class SalesTests(unittest.TestCase):
+    def test_share_warning_normalizes_order_but_flags_typos_and_unknown_technicians(self):
+        from saeenaria_portal.repair_classification import annotate_share_warnings
+        invoices = [
+            dict(key='Sale:1', seller='s1', commission_share_names=['محمدي  علي']),
+            dict(key='Sale:2', seller='s1', commission_share_names=['علی محمذی']),
+            dict(key='Sale:3', seller='s1', commission_share_names=['محمدی علی', 'تعمیرکار جدید']),
+            dict(key='Sale:4', commission_share_names=['شخص ناشناس']),
+            dict(key='Sale:5', seller='s1'),
+            dict(key='Sale:6', is_repair=True, repair_sales_seller='s1', commission_share_names=['وحید واشقانی']),
+        ]
+        annotate_share_warnings(invoices, {'s1': 'علی محمدی'})
+        self.assertFalse(invoices[0]['share_review_warning'])
+        self.assertIn('علی محمذی', invoices[1]['share_review_warning'])
+        self.assertIn('تعمیرکار جدید', invoices[2]['share_review_warning'])
+        self.assertNotIn('محمدی علی', invoices[2]['share_review_warning'])
+        self.assertIn('مشخص نیست', invoices[3]['share_review_warning'])
+        self.assertFalse(invoices[4]['share_review_warning'])
+        self.assertIn('وحید', invoices[5]['share_review_warning'])
+        self.assertNotIn('is_repair', invoices[2])
+
+    def test_share_warning_uses_proposed_or_sepidar_salesperson(self):
+        from saeenaria_portal.repair_classification import annotate_share_warnings
+        invoices = [dict(key='Sale:1', commission_share_names=['علی محمدی']),
+                    dict(key='Sale:2', sepidar_salesperson_name='محمدی علی', commission_share_names=['علی محمدی'])]
+        annotate_share_warnings(invoices, {'s1': 'علی محمدی'}, {'Sale:1': {'seller': 's1'}})
+        self.assertTrue(all(not i['share_review_warning'] for i in invoices))
+
     def test_previous_month_unassigned_invoice_does_not_reduce_current_financial_coverage(self):
         self.config['invoices'].pop('Sale:2')
         result=self.run_report()
@@ -307,6 +334,22 @@ class SalesTests(unittest.TestCase):
         repair = {**invoices["Sale:1"], "mapped": False, "customer": "مشتری"}
         deal = dict(source_id="d1", customer_names=["مشتری"], seller="s1", pipeline="فروش مستقیم", state=1)
         self.assertEqual(attribution_suggestions([repair], [deal]), {})
+
+    def test_technician_share_classifies_entire_document_without_kh(self):
+        self.rows[1]['CommissionBrokerPartyIds'] = '4415,8573'
+        result = self.run_report()
+        invoices = {row['key']: row for row in result['invoices']}
+        self.assertTrue(invoices['Sale:1']['is_repair'])
+        self.assertEqual(invoices['Sale:1']['channel'], 'after_sales')
+        self.assertIn('وحید', invoices['Sale:1']['repair_reason'])
+        self.assertFalse(invoices['Return:1']['is_repair'])
+        self.assertFalse(invoices['Sale:2']['is_repair'])
+        self.assertEqual(result['rows'][0]['actual'], -90)
+
+    def test_salesperson_share_alone_is_not_repair(self):
+        self.rows[1]['CommissionBrokerPartyIds'] = '4415'
+        invoices = {row['key']: row for row in self.run_report()['invoices']}
+        self.assertFalse(invoices['Sale:1']['is_repair'])
 
     def test_linked_service_pipeline_does_not_classify_other_customer_invoices(self):
         self.config["invoices"]["Sale:1"] = dict(seller="s1", channel="consumer", deal_ids=["service"])

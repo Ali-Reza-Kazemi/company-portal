@@ -54,6 +54,11 @@ try:
     assert repair_sheet.cell(5,26).value=='مسئول خدمات'
     assert repair_sheet.cell(4,32).value=='ثبت‌کننده پیش‌فاکتور سپیدار'
     assert repair_sheet.cell(5,32).value=='ثبت‌کننده پیش‌فاکتور آزمایشی'
+    repair_view['snapshot']['invoices'][0].update(commission_share_names=['تعمیرکار جدید'],share_salesperson_name='کارشناس فروش',share_review_warning='اختلاف نام درصد سهم')
+    warning_sheet=load_workbook(BytesIO(export(repair_view,'repair')))['تعمیرات']
+    assert warning_sheet.cell(5,34).value=='تعمیرکار جدید'
+    assert warning_sheet.cell(5,35).value=='کارشناس فروش'
+    assert warning_sheet.cell(5,36).value=='اختلاف نام درصد سهم'
     repair_view['snapshot']['invoices'][0].update(repair_sales_seller=None,repair_sales_proposal={'seller':'alias'})
     pending=load_workbook(BytesIO(export(repair_view,'repair')))['تعمیرات']
     assert pending.cell(5,13).value is None and pending.cell(5,15).value=='کارشناس فروش'
