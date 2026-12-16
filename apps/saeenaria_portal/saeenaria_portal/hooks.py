@@ -14,6 +14,7 @@ has_permission = {
     "Portal Domain": "saeenaria_portal.permissions.domain_permission",
 }
 doc_events = {"Portal Action": {"validate": "saeenaria_portal.validation.validate_action"}}
+doc_events["Portal Action"]["on_update"] = ["saeenaria_portal.reviews.sync", "saeenaria_portal.metrics.sync_action_metric"]
 
 SCOPED = ["Portal Metric", "Portal Metric Value", "Portal Report", "Portal Decision", "Portal Template", "Portal Record"]
 for _dt in SCOPED:

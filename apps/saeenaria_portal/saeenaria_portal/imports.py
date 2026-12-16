@@ -7,7 +7,7 @@ from frappe.utils import cint, flt
 from saeenaria_portal.permissions import admin, roles
 
 FIELDS = {
- "Portal Action": {"title","description","domain","responsible","priority","start_date","due_date","status","progress","obstacle","result","is_demo","schedule_key"},
+ "Portal Action": {"title","description","domain","metric","metric_period_start","metric_period_end","metric_actual","responsible","priority","start_date","due_date","status","progress","obstacle","result","is_demo","schedule_key"},
  "Portal Metric Value": {"domain","metric","period_start","period_end","data_status","actual","has_target","target","source","source_updated_at","is_demo"},
  "Portal Record": {"domain","title","record_type","external_id","record_date","period_start","period_end","responsible","status","channel","item_code","customer_code","service","quantity","amount","cost","planned_at","ordered_at","promised_at","actual_at","rating","details","baseline_snapshot","is_demo"},
 }

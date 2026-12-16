@@ -9,6 +9,14 @@ class PortalTemplate(Document):
         self.responsible_name=frappe.db.get_value("User",self.responsible,"full_name") if self.responsible else ""
         if self.frequency == "Weekly" and self.weekday not in range(7):
             frappe.throw("روز هفته معتبر را انتخاب کنید")
+        if self.metric:
+            metric = frappe.db.get_value("Portal Metric", self.metric, ["domain", "frequency"], as_dict=True)
+            if not metric:
+                frappe.throw("شاخص انتخاب‌شده یافت نشد")
+            if metric.domain != self.domain:
+                frappe.throw("حوزه قالب و شاخص مستقیم باید یکسان باشد")
+            if metric.frequency and self.frequency != metric.frequency:
+                frappe.throw("تناوب قالب باید با تناوب شاخص مستقیم یکسان باشد")
 
         if self.responsible:
             if not frappe.db.get_value("User", self.responsible, "enabled"):

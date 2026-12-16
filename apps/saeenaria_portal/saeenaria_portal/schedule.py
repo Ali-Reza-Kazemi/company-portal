@@ -42,7 +42,12 @@ def generate(start=None, end=None):
                 key = f"{t.name}:{target.isoformat()}"
             if frappe.db.exists("Portal Action",{"schedule_key":key}): continue
             try:
-                frappe.get_doc({"doctype":"Portal Action","title":t.title,"description":t.description,"domain":t.domain,"responsible":t.responsible,"due_date":due,"start_date":due,"schedule_key":key}).insert()
+                action = {"doctype":"Portal Action","title":t.title,"description":t.description,"domain":t.domain,"responsible":t.responsible,"due_date":due,"start_date":due,"schedule_key":key}
+                if t.get("metric"):
+                    from saeenaria_portal.metrics import metric_period_bounds
+                    metric = frappe.get_doc("Portal Metric", t.metric)
+                    action.update({"metric": metric.name, "metric_period_start": metric_period_bounds(metric.frequency or "Monthly", due)[0], "metric_period_end": metric_period_bounds(metric.frequency or "Monthly", due)[1]})
+                frappe.get_doc(action).insert()
                 created += 1
             except frappe.DuplicateEntryError:
                 pass

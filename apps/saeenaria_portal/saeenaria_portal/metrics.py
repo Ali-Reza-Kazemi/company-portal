@@ -1,5 +1,70 @@
 import frappe
-from frappe.utils import getdate
+import jdatetime
+from datetime import timedelta
+from frappe.utils import getdate, now_datetime, flt
+
+
+def metric_period_bounds(frequency, value):
+    """Return Gregorian start/end dates for a metric period containing value."""
+    value = getdate(value)
+    jalali = jdatetime.date.fromgregorian(date=value)
+    if frequency == "Daily":
+        return value, value
+    if frequency == "Weekly":
+        start = value - timedelta(days=value.weekday())
+        return start, start + timedelta(days=6)
+    if frequency == "Quarterly":
+        quarter_month = ((jalali.month - 1) // 3) * 3 + 1
+        start_j = jdatetime.date(jalali.year, quarter_month, 1)
+        next_month = quarter_month + 3
+        next_j = jdatetime.date(jalali.year + (1 if next_month > 12 else 0), ((next_month - 1) % 12) + 1, 1)
+        return start_j.togregorian(), next_j.togregorian() - timedelta(days=1)
+    start_j = jdatetime.date(jalali.year, jalali.month, 1)
+    if jalali.month == 12:
+        next_j = jdatetime.date(jalali.year + 1, 1, 1)
+    else:
+        next_j = jdatetime.date(jalali.year, jalali.month + 1, 1)
+    return start_j.togregorian(), next_j.togregorian() - timedelta(days=1)
+
+
+def sync_action_metric(doc, method=None):
+    """Persist a completed metric-linked action into its Portal Metric Value."""
+    if doc.doctype != "Portal Action" or not doc.get("metric") or doc.get("status") != "Completed":
+        return
+    if doc.get("metric_actual") in (None, ""):
+        return
+    metric = frappe.get_doc("Portal Metric", doc.metric)
+    if metric.domain != doc.domain:
+        frappe.throw("حوزه فعالیت و شاخص مستقیم باید یکسان باشد")
+    period_start, period_end = metric_period_bounds(metric.frequency or "Monthly", doc.due_date)
+    if doc.get("metric_period_start") != period_start:
+        frappe.db.set_value("Portal Action", doc.name, "metric_period_start", period_start, update_modified=False)
+    if doc.get("metric_period_end") != period_end:
+        frappe.db.set_value("Portal Action", doc.name, "metric_period_end", period_end, update_modified=False)
+    is_demo = int(doc.get("is_demo") or 0)
+    dedup_key = __import__("hashlib").sha256(f"{metric.name}|{period_start}|{period_end}|{is_demo}".encode()).hexdigest()
+    source = f"فعالیت مستقیم: {doc.name}"
+    existing = frappe.db.get_value("Portal Metric Value", {"dedup_key": dedup_key}, ["name", "source"], as_dict=True)
+    if existing and existing.source and not existing.source.startswith("فعالیت مستقیم:"):
+        frappe.throw("برای این شاخص و دوره قبلاً منبع دیگری ثبت شده است؛ مقدار موجود را بررسی کنید")
+    values = {
+        "domain": doc.domain,
+        "metric": metric.name,
+        "period_start": period_start,
+        "period_end": period_end,
+        "data_status": "Valid",
+        "actual": flt(doc.metric_actual),
+        "source": source,
+        "source_updated_at": now_datetime(),
+        "is_demo": is_demo,
+        "responsible": doc.responsible,
+    }
+    if existing:
+        value_doc = frappe.get_doc("Portal Metric Value", existing.name)
+        value_doc.update(values)
+        value_doc.save(ignore_permissions=True)
+    else:
+        frappe.get_doc({"doctype": "Portal Metric Value", **values}).insert(ignore_permissions=True)
 
 
 def ratio(numerator, denominator, percent=True):

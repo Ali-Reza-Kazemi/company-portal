@@ -1,7 +1,10 @@
 frappe.ui.form.on('Portal Template', {
- setup(frm){frm.set_query("responsible",()=>({query:"saeenaria_portal.api.template_responsibles",filters:{domain:frm.doc.domain,all_users:frm.doc.allow_external_responsible||0}}));},
+ setup(frm){
+  frm.set_query("responsible",()=>({query:"saeenaria_portal.api.template_responsibles",filters:{domain:frm.doc.domain,all_users:frm.doc.allow_external_responsible||0}}));
+  frm.set_query("metric",()=>({filters:{domain:frm.doc.domain}}));
+ },
  refresh(frm){renderWeekday(frm);renderResponsibleScope(frm);},
- async domain(frm){await frm.set_value({responsible:"",allow_external_responsible:0});renderResponsibleScope(frm);},
+ async domain(frm){await frm.set_value({responsible:"",metric:"",allow_external_responsible:0});renderResponsibleScope(frm);},
  frequency: renderWeekday,
  weekday(frm) { const select=frm.fields_dict.weekday_selector?.$wrapper.find('select');if(select?.length)select.val(String(frm.doc.weekday??5)); }
 });

@@ -34,6 +34,12 @@ def validate_action(doc, method=None):
         frappe.throw("مسئول باید مجوز ثبت در حوزه انتخاب‌شده داشته باشد")
     if doc.start_date and getdate(doc.due_date) < getdate(doc.start_date):
         frappe.throw("موعد پیش از تاریخ شروع است")
+    if doc.get("metric"):
+        metric = frappe.get_doc("Portal Metric", doc.metric)
+        if metric.domain != doc.domain:
+            frappe.throw("حوزه فعالیت و شاخص مستقیم باید یکسان باشد")
+        if doc.status == "Completed" and doc.get("metric_actual") in (None, ""):
+            frappe.throw("برای تکمیل فعالیت شاخص‌دار، مقدار واقعی شاخص را وارد کنید")
     if not 0 <= doc.progress <= 100:
         frappe.throw("پیشرفت باید بین صفر تا صد باشد")
     if doc.status == "Completed" and (doc.progress != 100 or not doc.result):
