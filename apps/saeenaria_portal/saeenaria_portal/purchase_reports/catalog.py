@@ -20,7 +20,9 @@ LABELS = {
     "CustomerTemperature": "وضعیت مشتری", "PurchasedItems": "کالاهای خریداری‌شده",
     "LastPurchaseDate": "آخرین خرید", "InvoiceCount": "تعداد فاکتور", "HistoricalNetQty": "تعداد خالص خرید",
     "HistoricalNetSalesRial": "خرید خالص (ریال)", "WeekStart": "ابتدای هفته", "DocumentDate": "تاریخ فاکتور", "NetQty": "تعداد خالص فروش",
-    "NetSalesRial": "فروش خالص (ریال)",
+    "NetSalesRial": "فروش خالص (ریال)", "DocumentNumber": "شماره فاکتور", "DocumentType": "نوع سند",
+    "GrossSalesRial": "فروش قبل از تخفیف (ریال)", "DiscountRial": "مبلغ تخفیف (ریال)",
+    "DiscountPercent": "درصد تخفیف",
     "SedimentReason": "علت تعیین کالا به‌عنوان رسوبی",
 }
 
@@ -44,7 +46,7 @@ REPORTS = {
     "turnover": {"title": "گردش موجودی", "source": "sqlserver + portal", "fields": COMMON + ["CurrentItemStock"] + IDEAL[len(COMMON):] + [
         "OrderControl", "NetSalesQty12M", "AverageInventoryQty12M", "TurnoverRate", "InventoryDays", "TurnoverStatus"]},
     "weekly": {"title": "فروش هفتگی کالاهای رسوبی", "source": "sqlserver + portal", "fields": [
-        "WeekStart", "DocumentDate", "StockTitle", "Category", "SedimentReason", "ExpertGroup", "CustomerName", "ReferenceCode", "ReferenceTitle", "NetQty", "NetSalesRial"]},
+        "WeekStart", "DocumentDate", "DocumentNumber", "DocumentType", "StockTitle", "Category", "SedimentReason", "ExpertGroup", "CustomerName", "ReferenceCode", "ReferenceTitle", "NetQty", "GrossSalesRial", "DiscountRial", "DiscountPercent", "NetSalesRial"]},
 }
 
 # Each metric is calculated over the whole filtered dataset, before pagination.
@@ -56,5 +58,5 @@ METRICS = {
     "sediment": [("Items", "تعداد ردیف رسوبی", "count", None), ("ExcessValue", "ارزش مازاد (ریال)", "sum", "ExcessInventoryValueRial")],
     "targets": [("Customers", "مشتری یکتا", "distinct", "CustomerId"), ("ExcessValue", "ارزش مازاد بدون تکرار مشتری (ریال)", "excess", "ExcessValueRial")],
     "turnover": [("Rate", "گردش کل (مرتبه)", "rate", None), ("Days", "روزهای موجودی کل", "days", None)],
-    "weekly": [("Qty", "تعداد خالص فروش", "sum", "NetQty"), ("Sales", "فروش خالص (ریال)", "sum", "NetSalesRial"), ("Customers", "مشتری یکتا", "distinct", "CustomerId")],
+    "weekly": [("Qty", "تعداد خالص فروش", "sum", "NetQty"), ("Sales", "فروش خالص (ریال)", "sum", "NetSalesRial"), ("Discount", "جمع تخفیف (ریال)", "sum", "DiscountRial"), ("Customers", "مشتری یکتا", "distinct", "CustomerId")],
 }

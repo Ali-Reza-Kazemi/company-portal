@@ -19,6 +19,8 @@ from .catalog import LABELS, METRICS, REPORTS
 from .native_analytics import build_reports, weekly_sales
 from .sources import credentials, extract_sqlserver, json_default
 
+SEDIMENT_AWARD_END_DATE = jdatetime.date(1405, 7, 30).togregorian()
+
 
 def allowed(user=None):
     from saeenaria_portal.permissions import admin, roles, managed_domains
@@ -60,7 +62,7 @@ def write_snapshot(name, content):
         if os.path.exists(temp):
             os.unlink(temp)
     if name == "combined" and "reports" in content:
-        write_snapshot(name + "-meta", {k: v for k, v in content.items() if k not in ("reports", "sediment_sales_daily")} | {
+        write_snapshot(name + "-meta", {k: v for k, v in content.items() if k not in ("reports", "sediment_sales_daily", "sediment_award_sales")} | {
             "report_counts": {report: len(rows) for report, rows in content["reports"].items()}})
 
 
@@ -141,7 +143,32 @@ def refresh_data(wait=False):
                         # Freeze this baseline item's sales the first time a refresh
                         # finds it has left the current sediment conditions.
                         through = asof.isoformat()
-                    baseline_state[identity] = {"through": through}
+                    baseline_state[identity] = {
+                        "through": through,
+                        "reason": previous_state.get("reason") or row.get("SedimentReason"),
+                    }
+                award_baseline = read_snapshot("sediment-award-baseline")
+                if not award_baseline.get("initialized"):
+                    award_items = []
+                    for row in historical["orders"]:
+                        identity = str(row.get("StockId")) + "|" + key(row.get("ItemCode"))
+                        if identity not in baseline_state or row.get("StockId") is None:
+                            continue
+                        reason = baseline_state[identity].get("reason") or row.get("SedimentReason")
+                        if reason == "عادی":
+                            reason = "رسوبی بر مبنای تاریخی ۱۴۰۵/۰۵/۱۵"
+                        baseline_state[identity]["reason"] = reason
+                        award_items.append({
+                            "StockId": row["StockId"], "StockTitle": row["StockTitle"],
+                            "ItemCode": row["ItemCode"], "ItemTitle": row["ItemTitle"],
+                            "Category": row["Category"], "SedimentReason": reason,
+                        })
+                    award_baseline = {
+                        "initialized": True,
+                        "from": SEDIMENT_BASELINE_DATE.isoformat(),
+                        "through": SEDIMENT_AWARD_END_DATE.isoformat(),
+                        "items": award_items,
+                    }
                 reports["sediment_baseline_orders"] = historical["orders"]
                 reports["sediment_baseline_end_dates"] = {
                     identity: entry.get("through") for identity, entry in baseline_state.items()
@@ -155,14 +182,23 @@ def refresh_data(wait=False):
                 }
                 product_catalog.sync_automatic_sediment_periods(active_sediment_codes, asof)
                 inputs["ProductMapping"] = product_catalog.mapping_rows()
+                reports["sediment_award_end"] = SEDIMENT_AWARD_END_DATE.isoformat()
+                reports["sediment_award_baseline_items"] = award_baseline.get("items", [])
                 reports.update(build_reports(inputs["ProductMapping"],inputs["GeneralSettings"],
-                    sql["FactInventory"],sales,reports,asof))
+                    sql["FactInventory"],sales,reports,asof,
+                    sediment_award_baseline_items=award_baseline.get("items", []),
+                    sediment_award_end=SEDIMENT_AWARD_END_DATE))
                 reports.pop("sediment_baseline_orders", None)
                 reports.pop("sediment_baseline_end_dates", None)
+                reports.pop("sediment_award_end", None)
+                reports.pop("sediment_award_baseline_items", None)
+                if not read_snapshot("sediment-award-baseline").get("initialized"):
+                    write_snapshot("sediment-award-baseline", award_baseline)
                 write_snapshot("sediment-baseline-state", {"items": baseline_state, "updated_at": now})
                 finished=datetime.now(timezone.utc).isoformat()
                 write_snapshot("combined",{"updated_at":now,"reports":reports,"settings_at":inputs["metadata"],
                     "sediment_sales_daily":reports.pop("sediment_sales_daily"),
+                    "sediment_award_sales":reports.pop("sediment_award_sales"),
                     "processor":"portal-native-v2","source_run":[{"processor":"portal-native-v2","finished_at":finished,"run_status":"succeeded"}]})
             except Exception as exc:
                 frappe.db.rollback()
@@ -227,11 +263,37 @@ def parse_filters(filters):
         "StockTitle", "Category", "ExpertGroup", "CustomerTemperature", "MismatchSide", "WeekStart", "date_from", "date_to", "search") and v not in (None, "")}
 
 
+def weekly_rows_for_period(snapshot, start, end):
+    daily = snapshot.get("sediment_sales_daily", [])
+    award = snapshot.get("sediment_award_sales")
+    if award is None:
+        return weekly_sales(daily, start, end)
+    rows = []
+    before_end = min(end, SEDIMENT_BASELINE_DATE - timedelta(days=1))
+    if start <= before_end:
+        rows.extend(weekly_sales(daily, start, before_end))
+    award_start = max(start, SEDIMENT_BASELINE_DATE)
+    award_end = min(end, SEDIMENT_AWARD_END_DATE)
+    if award_start <= award_end:
+        rows.extend(weekly_sales(award, award_start, award_end))
+    after_start = max(start, SEDIMENT_AWARD_END_DATE + timedelta(days=1))
+    if after_start <= end:
+        rows.extend(weekly_sales(daily, after_start, end))
+    return rows
+
+
+def default_weekly_period():
+    today = frappe.utils.getdate(frappe.utils.today())
+    current_week = today - timedelta(days=(today.weekday() - 5) % 7)
+    return current_week - timedelta(weeks=12), current_week - timedelta(days=1)
+
+
 def filtered_rows(name, filters):
     if name not in REPORTS:
         frappe.throw("گزارش نامعتبر است")
     filters = parse_filters(filters)
     start, end = filters.pop("date_from", ""), filters.pop("date_to", "")
+    has_weekly_date_filter = bool(start or end)
     if name == "weekly" and (start or end):
         try:
             start, end = date.fromisoformat(start), date.fromisoformat(end)
@@ -247,11 +309,11 @@ def filtered_rows(name, filters):
         if start and end:
             if "sediment_sales_daily" not in snapshot:
                 return [], snapshot, {}, False
-            source = weekly_sales(snapshot["sediment_sales_daily"], start, end)
+            source = weekly_rows_for_period(snapshot, start, end)
             filters.pop("WeekStart", None)
-        elif "sediment_sales_daily" in snapshot and source and "DocumentDate" not in source[0]:
-            weeks = [date.fromisoformat(row["WeekStart"]) for row in source]
-            source = weekly_sales(snapshot["sediment_sales_daily"], min(weeks), max(weeks) + timedelta(days=6))
+        elif "sediment_sales_daily" in snapshot:
+            start, end = default_weekly_period()
+            source = weekly_rows_for_period(snapshot, start, end)
         sediment_reasons = {
             (str(row.get("StockId")), text(row.get("ItemCode"))): row.get("SedimentReason")
             for row in snapshot.get("reports", {}).get("sediment", [])
@@ -264,7 +326,7 @@ def filtered_rows(name, filters):
                 )
     options = {f: sorted({str(r[f]) for r in source if r.get(f) not in (None, "")}) for f in (
         "StockTitle", "Category", "ExpertGroup", "CustomerTemperature", "MismatchSide", "WeekStart") if any(f in r for r in source)}
-    if name == "weekly" and start and end:
+    if name == "weekly" and has_weekly_date_filter:
         options.pop("WeekStart", None)
     result = []
     for row in source:

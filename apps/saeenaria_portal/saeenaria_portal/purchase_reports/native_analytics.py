@@ -48,18 +48,30 @@ def weekly_sales(daily_rows, start, end):
     for sale in daily_rows:
         stamp = day(sale["DocumentDate"])
         if start <= stamp <= end:
-            rows.append({**sale, "WeekStart": saturday(stamp)})
+            gross = sale.get("GrossSalesRial")
+            discount = sale.get("DiscountRial")
+            rows.append({**sale, "WeekStart": saturday(stamp),
+                         "DiscountPercent": number(discount) * 100 / number(gross)
+                         if discount is not None and gross is not None and number(gross) else None})
     return rows
 
 
-def add_sale(row, quantity, value):
+def add_sale(row, quantity, value, gross, discount):
     row["NetQty"] += number(quantity)
     if row["NetSalesRial"] is not None:
         row["NetSalesRial"] = None if value is None else row["NetSalesRial"] + number(value)
+    for field, amount in (("GrossSalesRial", gross), ("DiscountRial", discount)):
+        if row[field] is not None:
+            row[field] = None if amount is None else row[field] + number(amount)
 
 
-def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, today, weeks=12):
+def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, today, weeks=12,
+                  sediment_award_baseline_items=None, sediment_award_end=None):
     mapping = {key(row["ItemCode"]): row for row in convert_mapping(mapping_rows)}
+    excluded_sediment_sales = {
+        key(row.get("کد مرجع دستی") or row.get("کد کالا"))
+        for row in mapping_rows if row.get("ExcludeSedimentSales")
+    }
     manual_sediment = {}
     for source in mapping_rows:
         periods = source.get("ManualSedimentPeriods") or []
@@ -302,6 +314,8 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
                     continue
             if str(sale.get("StockId")) != str(item["StockId"]):
                 continue
+            if ref in excluded_sediment_sales:
+                continue
             expert = text(sale.get("CustomerGroupTitle")) or "بدون کارشناس/نیازمند تعیین گروه"
             ident = (
                 stamp,
@@ -309,11 +323,17 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
                 ref,
                 str(sale.get("CustomerId") or 0),
                 expert,
+                str(sale.get("DocumentType") or ""),
+                str(sale.get("DocumentId") or ""),
+                str(sale.get("DocumentItemId") or ""),
             )
             row = daily.setdefault(
                 ident,
                 dict(
                     DocumentDate=stamp,
+                    DocumentNumber=text(sale.get("DocumentNumber")),
+                    DocumentType=("فروش" if sale.get("DocumentType") == "Sale"
+                                  else "برگشت از فروش" if sale.get("DocumentType") == "Return" else "سند دیگر"),
                     StockId=item["StockId"],
                     StockTitle=item["StockTitle"],
                     Category=item["Category"],
@@ -329,13 +349,41 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
                     ),
                     ExpertGroup=expert,
                     NetQty=Decimal(0),
+                    GrossSalesRial=Decimal(0),
+                    DiscountRial=Decimal(0),
                     NetSalesRial=Decimal(0),
                 ),
             )
-            add_sale(row, sale["Quantity"], sale.get("NetPrice"))
+            add_sale(row, sale["Quantity"], sale.get("NetPrice"), sale.get("GrossPrice"), sale.get("Discount"))
+    award_sales = []
+    award_start = SEDIMENT_BASELINE_DATE
+    award_end = day(sediment_award_end or "2026-10-22")
+    for item in sediment_award_baseline_items or []:
+        ref = key(item.get("ItemCode"))
+        if not ref or ref in excluded_sediment_sales:
+            continue
+        for sale in by_reference[ref]:
+            stamp = day(sale["DocumentDate"])
+            if not award_start <= stamp <= award_end or str(sale.get("StockId")) != str(item.get("StockId")):
+                continue
+            row = dict(
+                DocumentDate=stamp,
+                DocumentNumber=text(sale.get("DocumentNumber")),
+                DocumentType=("فروش" if sale.get("DocumentType") == "Sale"
+                              else "برگشت از فروش" if sale.get("DocumentType") == "Return" else "سند دیگر"),
+                StockId=item["StockId"], StockTitle=item["StockTitle"], Category=item["Category"],
+                SedimentReason=item["SedimentReason"], ExpertGroup=text(sale.get("CustomerGroupTitle")) or "بدون کارشناس/نیازمند تعیین گروه",
+                CustomerId=sale.get("CustomerId") or 0,
+                CustomerName=" ".join(filter(None, [text(sale.get("CustomerName")), text(sale.get("CustomerLastName"))])),
+                ReferenceCode=item["ItemCode"], ReferenceTitle=item["ItemTitle"], NetQty=Decimal(0),
+                GrossSalesRial=Decimal(0), DiscountRial=Decimal(0), NetSalesRial=Decimal(0),
+            )
+            add_sale(row, sale["Quantity"], sale.get("NetPrice"), sale.get("GrossPrice"), sale.get("Discount"))
+            award_sales.append(row)
     return {
         "sediment": sediment,
         "targets": targets,
         "weekly": weekly_sales(daily.values(), first, end - timedelta(days=1)),
         "sediment_sales_daily": list(daily.values()),
+        "sediment_award_sales": award_sales,
     }

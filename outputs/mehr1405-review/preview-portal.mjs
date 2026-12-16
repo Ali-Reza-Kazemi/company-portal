@@ -1,0 +1,10 @@
+import {chromium} from 'playwright';
+import fs from 'node:fs/promises';
+const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+const page=await browser.newPage({viewport:{width:1600,height:1100},deviceScaleFactor:1});
+const content=await fs.readFile(new URL('portal-response.html',import.meta.url),'utf8');
+await page.route('**/portal-sales/commission-1405-07',route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:content}));
+await page.goto('http://localhost:8085/portal-sales/commission-1405-07');
+await page.screenshot({path:new URL('portal-preview.png',import.meta.url).pathname.replace(/^\/([A-Z]:)/i,'$1')});
+console.log('Rendered protected response; navigation links:',await page.locator('.report-nav a').count());
+await browser.close();

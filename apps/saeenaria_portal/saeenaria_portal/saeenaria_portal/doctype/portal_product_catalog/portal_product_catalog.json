@@ -20,6 +20,7 @@
     "manual_sediment_until",
     "manual_sediment_reason",
     "manual_sediment_history",
+    "exclude_sediment_sales",
     "source_present",
     "needs_completion",
     "source_updated_at",
@@ -104,6 +105,13 @@
       "fieldtype": "Long Text",
       "read_only": 1,
       "description": "بازه‌های ورود و خروج برای حفظ تاریخچه فروش کارشناسان."
+    },
+    {
+      "fieldname": "exclude_sediment_sales",
+      "label": "حذف از گزارش فروش رسوبی (پاداش)",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "این کالا فقط از گزارش فروش کالاهای رسوبی و محاسبه پاداش آن حذف می‌شود؛ وضعیت رسوب و سفارش‌گذاری تغییر نمی‌کند."
     },
     {
       "fieldname": "source_present",

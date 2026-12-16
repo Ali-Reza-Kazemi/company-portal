@@ -8,7 +8,7 @@ from .sources import connection, credentials, rows, QUERIES
 
 DT = 'Portal Product Catalog'
 SETTINGS = 'Portal Product Catalog Settings'
-FIELDS = ['name', 'item_code', 'item_title', 'category', 'reference_code', 'review_status', 'order_control', 'orderable', 'notes', 'manual_sediment_from', 'manual_sediment_until', 'manual_sediment_reason', 'manual_sediment_history', 'source_present', 'needs_completion', 'source_conflict', 'source_titles', 'is_planned', 'modified']
+FIELDS = ['name', 'item_code', 'item_title', 'category', 'reference_code', 'review_status', 'order_control', 'orderable', 'notes', 'manual_sediment_from', 'manual_sediment_until', 'manual_sediment_reason', 'manual_sediment_history', 'exclude_sediment_sales', 'source_present', 'needs_completion', 'source_conflict', 'source_titles', 'is_planned', 'modified']
 
 
 def active():
@@ -64,6 +64,7 @@ def mapping_rows():
              'ManualSedimentUntil': str(r.manual_sediment_until) if r.manual_sediment_until else None,
              'ManualSedimentReason': r.manual_sediment_reason,
              'ManualSedimentPeriods': json.loads(r.manual_sediment_history or '[]'),
+             'ExcludeSedimentSales': bool(r.exclude_sediment_sales),
              'CatalogPending': bool(r.needs_completion or r.source_conflict), 'CatalogPlanned':bool(r.is_planned), 'CatalogSourcePresent': bool(r.source_present)} for r in records]
 
 
@@ -71,13 +72,13 @@ def insert_many(records):
     if not records:
         return
     stamp = now_datetime()
-    columns = ['name','owner','creation','modified','modified_by','docstatus','idx','item_code','item_title','category','reference_code','review_status','order_control','orderable','notes','source_present','needs_completion','source_updated_at','source_conflict','source_titles','is_planned']
+    columns = ['name','owner','creation','modified','modified_by','docstatus','idx','item_code','item_title','category','reference_code','review_status','order_control','orderable','notes','exclude_sediment_sales','source_present','needs_completion','source_updated_at','source_conflict','source_titles','is_planned']
     values = []
     for r in records:
         values.append([r['item_code'], frappe.session.user, stamp, stamp, frappe.session.user, 0, 0,
                        r['item_code'], r.get('item_title'), r.get('category'), r.get('reference_code'),
                        r.get('review_status') or 'نیازمند بررسی', r.get('order_control') or 'خودکار',
-                       r.get('orderable'), r.get('notes'), r.get('source_present', 1), r.get('needs_completion', 1), stamp, r.get('source_conflict',0), r.get('source_titles'), r.get('is_planned',0)])
+                       r.get('orderable'), r.get('notes'), r.get('exclude_sediment_sales',0), r.get('source_present', 1), r.get('needs_completion', 1), stamp, r.get('source_conflict',0), r.get('source_titles'), r.get('is_planned',0)])
     frappe.db.bulk_insert(DT, fields=columns, values=values, chunk_size=500)
 
 
@@ -218,7 +219,7 @@ def references(search=''):
 
 
 @frappe.whitelist(methods=['POST'])
-def save(name, category, reference_code, order_control='خودکار', notes='', expected_modified=None, review_status='تأیید شده', manual_sediment_from=None, manual_sediment_until=None, manual_sediment_reason='', cancel_manual_exit_from=None):
+def save(name, category, reference_code, order_control='خودکار', notes='', expected_modified=None, review_status='تأیید شده', manual_sediment_from=None, manual_sediment_until=None, manual_sediment_reason='', cancel_manual_exit_from=None, exclude_sediment_sales=None):
     require_edit()
     category, reference_code = text(category), text(reference_code)
     if not category or len(category)>140 or not reference_code or len(reference_code)>100 or any(ord(c)<32 or c in '<>' for c in reference_code) or order_control not in ['خودکار','ممنوع دستی','مجاز دستی'] or review_status not in ['تأیید شده','نیازمند بررسی','غیرفعال']:
@@ -293,9 +294,12 @@ def save(name, category, reference_code, order_control='خودکار', notes='',
                     frappe.throw('تاریخ خروج باید بعد از تاریخ مبنای رسوب باشد')
                 history.append({'from': SEDIMENT_BASELINE_DATE.isoformat(), 'until': manual_sediment_until.isoformat(),
                                 'reason': manual_sediment_reason or 'خروج دستی کالای رسوبی خودکار', 'mode': 'auto', 'closed_by_manual': True})
-        doc.update({'category': category, 'reference_code':target.item_code,'order_control':order_control,'notes':text(notes)[:2000],'review_status':review_status,'needs_completion':0,
+        updates = {'category': category, 'reference_code':target.item_code,'order_control':order_control,'notes':text(notes)[:2000],'review_status':review_status,'needs_completion':0,
                     'manual_sediment_history': json.dumps(history, ensure_ascii=False),
-                    'manual_sediment_from': None, 'manual_sediment_until': None, 'manual_sediment_reason': ''})
+                    'manual_sediment_from': None, 'manual_sediment_until': None, 'manual_sediment_reason': ''}
+        if exclude_sediment_sales is not None:
+            updates['exclude_sediment_sales'] = cint(exclude_sediment_sales)
+        doc.update(updates)
         doc.save(ignore_permissions=True)
         frappe.db.commit()
     from .service import _enqueue
