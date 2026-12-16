@@ -66,3 +66,10 @@ after_migrate.append("saeenaria_portal.purchase_reports.general_settings.initial
 
 after_migrate.append("saeenaria_portal.sales_reports.service.initialize")
 scheduler_events.setdefault("hourly", []).append("saeenaria_portal.sales_reports.service.auto_refresh")
+
+# Archived financial review pages inherit the sales report access policy.
+website_route_rules = [
+    {"from_route": "/portal-sales/commission-1405-07", "to_route": "portal-sales-mehr-1405"},
+    {"from_route": "/portal-sales/commissions", "to_route": "portal-sales-commissions"},
+    {"from_route": "/portal-sales/kpi-proposal", "to_route": "portal-sales-kpi-proposal"},
+]
