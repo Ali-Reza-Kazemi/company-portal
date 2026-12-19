@@ -275,6 +275,27 @@ def _jalali_day(value):
     return jdatetime.date.fromgregorian(date=getdate(value)).strftime("%Y/%m/%d")
 
 
+def _stockout_average(row, info, snapshot_cache):
+    value = info.get("average_monthly_sales")
+    if value is not None:
+        return value
+    snapshot_name = info.get("snapshot")
+    if not snapshot_name:
+        return None
+    if snapshot_name not in snapshot_cache:
+        raw = frappe.db.get_value("Portal Inventory Snapshot", snapshot_name, "payload")
+        try:
+            payload = json.loads(raw or "{}")
+        except (TypeError, ValueError):
+            payload = {}
+        snapshot_cache[snapshot_name] = {
+            key(item.get("code")): item.get("avg")
+            for item in payload.get("evidence", {}).get("reference_stock", [])
+            if item.get("code")
+        }
+    return snapshot_cache[snapshot_name].get(key(row.item_code))
+
+
 def consolidate_stockout_alerts():
     """Keep one readable inventory alarm per day and preserve item records as history."""
     rows = frappe.get_all(
@@ -295,6 +316,7 @@ def consolidate_stockout_alerts():
             continue
         grouped.setdefault(getdate(row.record_date), []).append(row)
     created, updated, archived = 0, 0, 0
+    snapshot_cache = {}
     for day, items in grouped.items():
         items.sort(key=lambda row: (str(row.item_code or ""), row.name))
         lines = [
@@ -310,7 +332,7 @@ def consolidate_stockout_alerts():
                 info = json.loads(row.baseline_snapshot or "{}")
             except (TypeError, ValueError):
                 info = {}
-            average = info.get("average_monthly_sales")
+            average = _stockout_average(row, info, snapshot_cache)
             lines.append(f"{index}. کد کالا: {row.item_code or 'ثبت نشده'} | موجودی: {row.quantity or 0} | میانگین فروش ماهانه: {average if average is not None else 'نامشخص'}")
             source_items.append({"record": row.name, "item_code": row.item_code, "average_monthly_sales": average})
         lines.extend(["", "اقدام لازم: بررسی تأمین و ثبت نتیجه پیگیری در همین آلارم."])
