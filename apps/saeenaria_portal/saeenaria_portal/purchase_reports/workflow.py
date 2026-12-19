@@ -296,6 +296,15 @@ def _stockout_average(row, info, snapshot_cache):
     return snapshot_cache[snapshot_name].get(key(row.item_code))
 
 
+def _stockout_average_text(value):
+    if value is None:
+        return "نامشخص"
+    try:
+        return f"{float(value):,.2f}"
+    except (TypeError, ValueError):
+        return "نامشخص"
+
+
 def consolidate_stockout_alerts():
     """Keep one readable inventory alarm per day and preserve item records as history."""
     rows = frappe.get_all(
@@ -333,7 +342,7 @@ def consolidate_stockout_alerts():
             except (TypeError, ValueError):
                 info = {}
             average = _stockout_average(row, info, snapshot_cache)
-            lines.append(f"{index}. کد کالا: {row.item_code or 'ثبت نشده'} | موجودی: {row.quantity or 0} | میانگین فروش ماهانه: {average if average is not None else 'نامشخص'}")
+            lines.append(f"{index}. کد کالا: {row.item_code or 'ثبت نشده'} | موجودی: {row.quantity or 0} | میانگین فروش ماهانه: {_stockout_average_text(average)}")
             source_items.append({"record": row.name, "item_code": row.item_code, "average_monthly_sales": average})
         lines.extend(["", "اقدام لازم: بررسی تأمین و ثبت نتیجه پیگیری در همین آلارم."])
         external = "inventory-auto-alarm-day:" + day.isoformat()
