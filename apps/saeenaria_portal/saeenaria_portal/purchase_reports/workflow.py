@@ -345,7 +345,10 @@ def consolidate_stockout_alerts():
         for row in items:
             detail = f"در آلارم روزانه { _jalali_day(day) } تجمیع شد؛ رکورد مبنای کالا حفظ شده است."
             if row.status != "Cancelled" or detail not in str(frappe.db.get_value("Portal Record", row.name, "details") or ""):
-                frappe.db.set_value("Portal Record", row.name, {"status": "Cancelled", "details": detail}, update_modified=True)
+                item_doc = frappe.get_doc("Portal Record", row.name)
+                item_doc.status = "Cancelled"
+                item_doc.details = detail
+                item_doc.save(ignore_permissions=True)
                 archived += 1
     return {"days": len(grouped), "created": created, "updated": updated, "archived_items": archived}
 
