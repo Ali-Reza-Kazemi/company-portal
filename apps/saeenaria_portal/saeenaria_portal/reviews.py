@@ -41,12 +41,8 @@ SOURCES = {
         "promised_at",
         "actual_at",
         "rating",
-        "external_id",
         "period_start",
         "period_end",
-        "baseline_snapshot",
-        "locked",
-        "is_demo",
     ],
     "Portal Metric Value": [
         "domain",

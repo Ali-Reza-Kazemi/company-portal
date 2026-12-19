@@ -6,6 +6,7 @@ import uuid
 from datetime import timedelta
 
 import frappe
+import jdatetime
 from frappe.utils import get_datetime, getdate, now_datetime, today
 
 from . import workflow_data, workflow_storage
@@ -270,6 +271,85 @@ def status():
     return read_snapshot("workflow-state")
 
 
+def _jalali_day(value):
+    return jdatetime.date.fromgregorian(date=getdate(value)).strftime("%Y/%m/%d")
+
+
+def consolidate_stockout_alerts():
+    """Keep one readable inventory alarm per day and preserve item records as history."""
+    rows = frappe.get_all(
+        "Portal Record",
+        filters={
+            "domain": "inventory",
+            "channel": "inventory-monitoring",
+            "record_type": "Supply Request",
+        },
+        fields=["name", "title", "external_id", "record_date", "item_code", "quantity", "status", "baseline_snapshot"],
+        order_by="record_date asc,creation asc",
+        limit_page_length=0,
+    )
+    grouped = {}
+    for row in rows:
+        external = str(row.external_id or "")
+        if not external.startswith("inventory-auto-alarm:") or external.startswith("inventory-auto-alarm-day:"):
+            continue
+        grouped.setdefault(getdate(row.record_date), []).append(row)
+    created, updated, archived = 0, 0, 0
+    for day, items in grouped.items():
+        items.sort(key=lambda row: (str(row.item_code or ""), row.name))
+        lines = [
+            "آلارم تجمیعی پایان روز",
+            f"تاریخ پایش: {_jalali_day(day)}",
+            f"تعداد اقلام فاقد موجودی: {len(items)} قلم",
+            "",
+            "فهرست اقلام:",
+        ]
+        source_items = []
+        for index, row in enumerate(items, 1):
+            try:
+                info = json.loads(row.baseline_snapshot or "{}")
+            except (TypeError, ValueError):
+                info = {}
+            average = info.get("average_monthly_sales")
+            lines.append(f"{index}. کد کالا: {row.item_code or 'ثبت نشده'} | موجودی: {row.quantity or 0} | میانگین فروش ماهانه: {average if average is not None else 'نامشخص'}")
+            source_items.append({"record": row.name, "item_code": row.item_code, "average_monthly_sales": average})
+        lines.extend(["", "اقدام لازم: بررسی تأمین و ثبت نتیجه پیگیری در همین آلارم."])
+        external = "inventory-auto-alarm-day:" + day.isoformat()
+        aggregate_name = frappe.db.get_value("Portal Record", {"external_id": external}, "name")
+        if aggregate_name:
+            aggregate = frappe.get_doc("Portal Record", aggregate_name)
+            aggregate.title = f"آلارم روزانه کمبود موجودی — {_jalali_day(day)} — {len(items)} قلم"
+            aggregate.details = "\n".join(lines)
+            aggregate.baseline_snapshot = json.dumps({"kind": "daily_stockout_alarm", "policy": math.POLICY, "source_records": source_items}, ensure_ascii=False)
+            aggregate.save(ignore_permissions=True)
+            updated += 1
+        else:
+            aggregate = frappe.get_doc({
+                "doctype": "Portal Record",
+                "domain": "inventory",
+                "title": f"آلارم روزانه کمبود موجودی — {_jalali_day(day)} — {len(items)} قلم",
+                "record_type": "Supply Request",
+                "external_id": external,
+                "record_date": day,
+                "responsible": owner(),
+                "channel": "inventory-monitoring",
+                "planned_at": now_datetime(),
+                "status": "Open" if any(row.status == "Open" for row in items) else "Completed",
+                "quantity": 0,
+                "details": "\n".join(lines),
+                "baseline_snapshot": json.dumps({"kind": "daily_stockout_alarm", "policy": math.POLICY, "source_records": source_items}, ensure_ascii=False),
+                "is_demo": 0,
+            }).insert(ignore_permissions=True)
+            aggregate_name = aggregate.name
+            created += 1
+        for row in items:
+            detail = f"در آلارم روزانه { _jalali_day(day) } تجمیع شد؛ رکورد مبنای کالا حفظ شده است."
+            if row.status != "Cancelled" or detail not in str(frappe.db.get_value("Portal Record", row.name, "details") or ""):
+                frappe.db.set_value("Portal Record", row.name, {"status": "Cancelled", "details": detail}, update_modified=True)
+                archived += 1
+    return {"days": len(grouped), "created": created, "updated": updated, "archived_items": archived}
+
+
 def public_snapshot(doc):
     return workflow_storage.public_snapshot(doc=doc)
 
@@ -299,21 +379,9 @@ def detect_stockout(snapshot):
             },
         ):
             continue
-        accepted = [r["ItemCode"] for r in mapping if key(r["EffectiveReference"]) == key(code)]
-        info = {
-            "policy": math.POLICY,
-            "observed_transition": True,
-            "prior_snapshot": previous.get("snapshot"),
-            "snapshot": snapshot.name,
-            "acceptable_codes": accepted,
-        }
-        external = (
-            "inventory-auto-alarm:" + hashlib.sha256((snapshot.name + code).encode()).hexdigest()
-        )
-        if frappe.db.exists("Portal Record", {"external_id": external}):
-            continue
-        frappe.get_doc(
-            dict(
+        external = "inventory-auto-alarm:" + hashlib.sha256((snapshot.name + code).encode()).hexdigest()
+        if not frappe.db.exists("Portal Record", {"external_id": external}):
+            frappe.get_doc(dict(
                 doctype="Portal Record",
                 domain="inventory",
                 title="آلارم خودکار اتمام موجودی گروه: " + code,
@@ -326,10 +394,11 @@ def detect_stockout(snapshot):
                 planned_at=now_datetime(),
                 status="Open",
                 quantity=0,
-                baseline_snapshot=json.dumps(info),
+                details="در انتظار تجمیع آلارم پایان روز.",
+                baseline_snapshot=json.dumps({"policy": math.POLICY, "observed_transition": True, "prior_snapshot": previous.get("snapshot"), "snapshot": snapshot.name, "average_monthly_sales": value.get("avg")}, ensure_ascii=False),
                 is_demo=0,
-            )
-        ).insert(ignore_permissions=True)
+            )).insert(ignore_permissions=True)
+    consolidate_stockout_alerts()
     # Private observation state is a cache; immutable evidence remains in the DB.
     frappe.db.after_commit.add(
         lambda: write_snapshot(
