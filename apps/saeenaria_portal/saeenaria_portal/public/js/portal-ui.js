@@ -47,6 +47,45 @@
  }
 })();
 
+/* Add a private attachment to the Portal Action before saving progress. */
+(function(){
+ const form=document.getElementById('progress-form'),dialog=document.getElementById('progress-dialog');
+ if(!form||!dialog)return;
+ const resultField=document.getElementById('update-result');
+ const fileLabel=document.createElement('label');fileLabel.textContent='پیوست فایل (اختیاری)';fileLabel.htmlFor='progress-attachment';
+ const fileInput=document.createElement('input');fileInput.id='progress-attachment';fileInput.type='file';fileInput.accept='*/*';fileInput.style.width='100%';
+ const fileHelp=document.createElement('small');fileHelp.className='muted';fileHelp.textContent='فایل به همین کار پیوست می‌شود؛ حداکثر حجم مجاز سامانه اعمال خواهد شد.';
+ resultField?.after(fileLabel,fileInput,fileHelp);
+ let selectedAction=null,uploading=false;
+ const originalOpen=window.openProgress;
+ if(typeof originalOpen==='function'){
+  window.openProgress=function(action){selectedAction=action;fileInput.value='';return originalOpen.apply(this,arguments);};
+ }
+ async function upload(){
+  const file=fileInput.files?.[0];
+  if(!file||!selectedAction)return;
+  if(file.size>50*1024*1024)throw Error('حجم فایل بیش از ۵۰ مگابایت است.');
+  const data=new FormData();data.append('file',file,file.name);data.append('doctype','Portal Action');data.append('docname',selectedAction.name);data.append('is_private','1');
+  const token=document.querySelector('meta[name=csrf-token]')?.content||'';
+  const response=await fetch('/api/method/upload_file',{method:'POST',headers:{'X-Frappe-CSRF-Token':token},body:data});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||payload.exc)throw Error('آپلود فایل انجام نشد؛ نوع یا حجم فایل را بررسی کنید.');
+ }
+ form.addEventListener('submit',async event=>{
+  if(uploading||!fileInput.files?.length)return;
+  event.preventDefault();event.stopImmediatePropagation();uploading=true;
+  const button=document.getElementById('save-progress'),feedback=document.getElementById('progress-feedback');
+  if(button)button.disabled=true;
+  try{
+   feedback.textContent='در حال آپلود فایل…';await upload();
+   feedback.textContent='فایل پیوست شد؛ در حال ذخیره پیشرفت…';
+   const original=form.onsubmit;form.onsubmit=null;await original.call(form,event);form.onsubmit=original;
+  }catch(error){feedback.textContent=error.message;}
+  finally{uploading=false;if(button)button.disabled=false;}
+ },true);
+ dialog.addEventListener('close',()=>{fileInput.value='';selectedAction=null;});
+})();
+
 /* Task inbox attention layer: keeps manager's open work visible without changing task data. */
 (function(){
  const card=document.getElementById('tasks-card');
