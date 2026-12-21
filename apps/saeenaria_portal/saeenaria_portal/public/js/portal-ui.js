@@ -46,3 +46,55 @@
   region.tabIndex=0;region.setAttribute('role','region');region.setAttribute('aria-label','جدول؛ برای مشاهده ستون‌های بیشتر پیمایش کنید');
  }
 })();
+
+/* Task inbox attention layer: keeps manager's open work visible without changing task data. */
+(function(){
+ const card=document.getElementById('tasks-card');
+ if(!card)return;
+ const key='saeenaria-task-inbox:'+location.pathname;
+ let newNames=new Set();
+ let known;
+ try{known=new Set(JSON.parse(localStorage.getItem(key)||'[]'));}catch(_){known=new Set();}
+ const heading=card.querySelector('h2');
+ const alert=document.createElement('div');alert.className='task-alert';alert.hidden=true;alert.setAttribute('role','status');
+ const message=document.createElement('strong');const actions=document.createElement('span');const enable=document.createElement('button');enable.type='button';enable.textContent='فعال‌سازی اعلان مرورگر';
+ enable.onclick=async()=>{if('Notification' in window){try{await Notification.requestPermission();message.textContent='اعلان مرورگر فعال شد.';}catch(_){message.textContent='اعلان داخلی پورتال فعال است.';}}};
+ alert.append(message,actions,enable);heading?.after(alert);
+ function show(text,overdue=false){message.textContent=text;actions.textContent='';alert.classList.toggle('overdue',overdue);alert.hidden=false;}
+ function applyRows(items){
+  const rows=[...card.querySelectorAll('#rows tr')];
+  const byTitle=new Map(items.map(item=>[item.title,item]));
+  for(const row of rows){
+   const title=row.cells[0]?.textContent?.replace(/^جدید/,'').trim()||'';
+   const item=byTitle.get(title)||items.find(x=>title.startsWith(x.title));
+   if(!item)continue;
+   row.classList.toggle('task-row-new',newNames.has(item.name));
+   row.classList.toggle('task-row-overdue',item.timing_status==='Overdue');
+   row.classList.toggle('task-row-today',item.timing_status==='Due Today');
+   row.dataset.timingStatus=item.timing_status||'';
+  }
+  const tbody=card.querySelector('#rows');
+  if(!tbody)return;
+  [...tbody.querySelectorAll('tr')].sort((a,b)=>{
+   const rank=x=>x.dataset.timingStatus==='Overdue'?0:x.dataset.timingStatus==='Due Today'?1:2;
+   return rank(a)-rank(b);
+  }).forEach(row=>tbody.append(row));
+ }
+ async function poll(){
+  try{
+   const scope=document.getElementById('filter-scope')?.value||'';
+   const domain=document.getElementById('filter-domain')?.value||'';
+   const demo=document.getElementById('filter-demo')?.value||'0';
+   const response=await fetch('/api/method/saeenaria_portal.api.dashboard?'+new URLSearchParams({domain,is_demo:demo,mine:scope,start:'',end:''}));
+   const payload=await response.json();if(!response.ok||payload.exc)return;
+   const items=payload.message?.actions||[];const names=new Set(items.map(item=>item.name));
+   if(known.size){newNames=new Set(items.filter(item=>!known.has(item.name)).map(item=>item.name));}
+   if(newNames.size){show('کار جدید به کارتابل اضافه شد: '+newNames.size+' مورد');if('Notification' in window&&Notification.permission==='granted')new Notification('کار جدید در پورتال',{body:newNames.size+' کار جدید برای بررسی ثبت شده است.'});}
+   known=names;localStorage.setItem(key,JSON.stringify([...known]));
+   const overdue=items.filter(item=>item.timing_status==='Overdue').length;
+   if(!newNames.size&&overdue)show('توجه: '+overdue+' کار عقب‌افتاده در کارتابل دارید.',true);
+   applyRows(items);
+  }catch(_){/* the normal dashboard load remains the source of truth */}
+ }
+ poll();setInterval(poll,60000);
+})();
