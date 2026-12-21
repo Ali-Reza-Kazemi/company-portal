@@ -37,4 +37,27 @@ $('delegation-form').onsubmit=e=>{e.preventDefault();resetPersistent();const key
 $('delegation-apply').onclick=async()=>{if(!persistentPreview)return;const b=$('delegation-apply');b.disabled=true;try{$('delegation-feedback').textContent=await api('delegate_domain',persistentPreview,true);options=await api('options');await load();}catch(e){$('delegation-feedback').textContent=e.message;}finally{b.disabled=false;}};
 
 api('options').then(result=>{options=result;$('review-domain').replaceChildren(new Option('همه حوزه‌های مجاز',''),...(options.domains||[]).map(d=>new Option(d.title,d.name)));renderDelegations();load();}).catch(e=>$('review-feedback').textContent=e.message);
+
+/* Render private Portal Action attachments in the review card. */
+(function(){
+ const list=document.getElementById('review-list');if(!list)return;
+ async function decorate(){
+  try{
+   const response=await fetch('/api/method/saeenaria_portal.reviews.overview?is_demo=0');
+   const payload=await response.json();if(!response.ok||payload.exc)return;
+   const byTitle=new Map((payload.message?.reviews||[]).map(row=>[row.title,row]));
+   for(const card of list.querySelectorAll('.review-card')){
+    if(card.querySelector('.review-attachments'))continue;
+    const row=byTitle.get(card.querySelector('h3')?.textContent||'');
+    if(!row?.attachments?.length)continue;
+    const box=document.createElement('div');box.className='review-attachments';
+    const title=document.createElement('strong');title.textContent='پیوست‌های کار';box.append(title);
+    for(const file of row.attachments){const link=document.createElement('a');link.href=file.file_url;link.target='_blank';link.rel='noopener';link.textContent=file.file_name||'مشاهده فایل';link.className='review-attachment-link';box.append(link);}
+    card.append(box);
+   }
+  }catch(_){/* attachments are optional; the review list remains usable */}
+ }
+ new MutationObserver(decorate).observe(list,{childList:true,subtree:true});
+ setTimeout(decorate,500);
+})();
 })();

@@ -291,6 +291,18 @@ def overview(is_demo=0):
             "Cancelled",
         )
         row["series_key"] = review_series(row)
+        row["attachments"] = []
+        if row.source_type == "Portal Action":
+            row["attachments"] = frappe.get_all(
+                "File",
+                filters={
+                    "attached_to_doctype": "Portal Action",
+                    "attached_to_name": row.source_name,
+                },
+                fields=["name", "file_name", "file_url", "is_private"],
+                order_by="creation asc",
+                limit_page_length=50,
+            )
         row.pop("source_key", None)
         row.pop("source_hash", None)
         output.append(row)
