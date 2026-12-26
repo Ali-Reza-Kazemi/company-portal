@@ -5,26 +5,60 @@ from itertools import islice
 import frappe
 from frappe.utils import cint, flt
 from saeenaria_portal.permissions import admin, roles
+from saeenaria_portal.import_schema import FIELDS, MAX_ROWS, MAX_BYTES, catalog, schema_for, template_csv, guide_html
 
-FIELDS = {
- "Portal Action": {"title","description","domain","metric","metric_period_start","metric_period_end","metric_actual","responsible","priority","start_date","due_date","status","progress","obstacle","result","is_demo","schedule_key"},
- "Portal Metric Value": {"domain","metric","period_start","period_end","data_status","actual","has_target","target","source","source_updated_at","is_demo"},
- "Portal Record": {"domain","title","record_type","external_id","record_date","period_start","period_end","responsible","status","channel","item_code","customer_code","service","quantity","amount","cost","planned_at","ordered_at","promised_at","actual_at","rating","details","baseline_snapshot","is_demo"},
-}
+def signed_in():
+    if frappe.session.user == "Guest":
+        frappe.throw("برای دریافت قالب و راهنما وارد حساب کاربری شوید", frappe.PermissionError)
+
+
+@frappe.whitelist()
+def import_catalog():
+    signed_in()
+    return {"schemas": catalog(), "max_rows": MAX_ROWS, "max_bytes": MAX_BYTES}
+
+
+@frappe.whitelist()
+def download_import_help(doctype, kind="template"):
+    signed_in()
+    schema = schema_for(doctype)
+    if kind not in ("template", "guide"):
+        frappe.throw("نوع دریافت معتبر نیست")
+    frappe.local.response.update(dict(type="download",
+        filename="portal-" + schema["slug"] + ("-template.csv" if kind == "template" else "-guide.html"),
+        filecontent=template_csv(schema) if kind == "template" else guide_html(schema),
+        content_type="text/csv; charset=utf-8" if kind == "template" else "text/html; charset=utf-8"))
+
+
+def readable_error(exc, doctype):
+    if isinstance(exc, frappe.DuplicateEntryError):
+        return "رکورد تکراری است؛ شناسه منبع یا ترکیب شاخص و دوره قبلاً ثبت شده است."
+    if isinstance(exc, frappe.PermissionError):
+        return "اجازه ثبت این سطر یا تعیین مسئول/هدف آن را ندارید؛ حوزه و سطح دسترسی را بررسی کنید."
+    if isinstance(exc, frappe.LinkValidationError):
+        return "یکی از شناسه‌های حوزه، کاربر یا شاخص پیدا نشد؛ شناسه فنی معتبر را وارد کنید."
+    text = frappe.utils.strip_html(str(exc)).strip()
+    if isinstance(exc, frappe.MandatoryError):
+        labels = [df.label for df in frappe.get_meta(doctype).fields if df.reqd]
+        return "یکی از فیلدهای الزامی خالی است؛ این ستون‌ها را بررسی کنید: " + "، ".join(labels)
+    # Keep domain-specific Persian validation; never expose SQL or tracebacks in the UI.
+    if any("\u0600" <= char <= "\u06ff" for char in text) and not any(token in text for token in ("Traceback", "INSERT INTO", "UPDATE `", "pymysql", "MySQLdb")):
+        return text[:400]
+    return "مقدار یکی از ستون‌ها معتبر نیست؛ نوع عدد، تاریخ میلادی و مقادیر مجاز گزینه‌ها را با راهنما تطبیق دهید."
 
 @frappe.whitelist(methods=["POST"])
 def import_csv(doctype, content, confirm=0):
     if doctype not in FIELDS:
         frappe.throw("نوع فایل پشتیبانی نمی‌شود")
     frappe.has_permission(doctype,"create",throw=True)
-    if not isinstance(content, str) or len(content.encode("utf-8")) > 1_000_000:
+    if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_BYTES:
         frappe.throw("حداکثر حجم فایل یک مگابایت است")
     reader = csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
     if (not reader.fieldnames or set(reader.fieldnames) - FIELDS[doctype]
             or len(reader.fieldnames) != len(set(reader.fieldnames))):
         frappe.throw("نام ستون‌ها معتبر نیست؛ از قالب نمونه استفاده کنید")
-    records = list(islice(reader, 201))
-    if not records or len(records) > 200:
+    records = list(islice(reader, MAX_ROWS + 1))
+    if not records or len(records) > MAX_ROWS:
         frappe.throw("فایل باید بین یک تا دویست سطر داشته باشد")
     errors, docs, seen = [], [], set()
     frappe.db.savepoint("csv_preview")
@@ -50,7 +84,7 @@ def import_csv(doctype, content, confirm=0):
                 seen.add(key)
                 docs.append({"doctype":doctype, **{k:v for k,v in row.items() if v != ""}})
             except Exception as exc:
-                errors.append({"row":number,"error":str(exc)[:400]})
+                errors.append({"row":number,"error":str(exc)[:400],"message":readable_error(exc, doctype)})
     finally:
         frappe.db.rollback(save_point="csv_preview")
     if errors:

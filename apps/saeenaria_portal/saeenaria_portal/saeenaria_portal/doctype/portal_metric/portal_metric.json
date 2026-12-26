@@ -7,22 +7,52 @@
   "autoname": "hash",
   "track_changes": 1,
   "field_order": [
+    "identity_section",
     "domain",
     "title",
-    "definition",
     "unit",
     "direction",
+    "definition_section",
+    "definition",
     "formula",
+    "source_section",
     "source",
     "frequency",
     "data_owner",
-    "default_target",
+    "target_section",
     "has_default_target",
+    "default_target",
+    "threshold_section",
+    "thresholds_configured",
     "green_threshold",
-    "red_threshold",
-    "thresholds_configured"
+    "red_threshold"
   ],
   "fields": [
+    {
+      "fieldname": "identity_section",
+      "label": "مشخصات شاخص",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "definition_section",
+      "label": "تعریف و روش محاسبه",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "source_section",
+      "label": "منبع، تناوب و مسئول داده",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "target_section",
+      "label": "هدف پیش‌فرض",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "threshold_section",
+      "label": "آستانه‌های ارزیابی",
+      "fieldtype": "Section Break"
+    },
     {
       "fieldname": "domain",
       "label": "حوزه",
@@ -42,68 +72,80 @@
       "fieldname": "definition",
       "label": "تعریف",
       "fieldtype": "Small Text",
-      "reqd": 1
+      "reqd": 1,
+      "description": "چه چیزی سنجیده می‌شود؟ دامنه، صورت و مخرج و موارد مستثنا را روشن کنید."
     },
     {
       "fieldname": "unit",
       "label": "واحد",
       "fieldtype": "Data",
-      "reqd": 1
+      "reqd": 1,
+      "description": "واحد عدد گزارش‌شده؛ مانند درصد، تعداد، روز یا تومان."
     },
     {
       "fieldname": "direction",
       "label": "جهت مطلوب",
       "fieldtype": "Select",
       "options": "Higher\nLower",
-      "reqd": 1
+      "reqd": 1,
+      "description": "مشخص کنید افزایش مقدار مطلوب است یا کاهش آن؛ این انتخاب در ارزیابی رنگ عملکرد استفاده می‌شود."
     },
     {
       "fieldname": "formula",
       "label": "فرمول",
-      "fieldtype": "Small Text"
+      "fieldtype": "Small Text",
+      "description": "شرح روش محاسبه است؛ تغییر این متن، محاسبه یا اتصال خودکار جدیدی ایجاد نمی‌کند."
     },
     {
       "fieldname": "source",
       "label": "منبع",
-      "fieldtype": "Data"
+      "fieldtype": "Data",
+      "description": "نام سامانه یا مدرک مبنا؛ نوشتن نام منبع به‌تنهایی اتصال داده ایجاد نمی‌کند."
     },
     {
       "fieldname": "frequency",
       "label": "تناوب",
       "fieldtype": "Select",
       "options": "Daily\nWeekly\nMonthly\nQuarterly",
-      "default": "Monthly"
+      "default": "Monthly",
+      "description": "دوره گزارش این شاخص؛ روزانه، هفتگی، ماهانه یا فصلی."
     },
     {
       "fieldname": "data_owner",
       "label": "مسئول داده",
       "fieldtype": "Link",
-      "options": "User"
+      "options": "User",
+      "description": "فرد پاسخ‌گوی تهیه و صحت داده؛ این انتخاب نقش، عضویت واحد یا مسئول تأیید را تغییر نمی‌دهد."
     },
     {
       "fieldname": "default_target",
       "label": "هدف پیش‌فرض",
-      "fieldtype": "Float"
+      "fieldtype": "Float",
+      "description": "فقط با فعال‌بودن «هدف تعیین شده» به مقدار جدیدِ فاقد هدف منتقل می‌شود؛ هدف مقادیر قبلی خودکار تغییر نمی‌کند. صفر می‌تواند هدف معتبر باشد."
     },
     {
       "fieldname": "has_default_target",
       "label": "هدف تعیین شده",
-      "fieldtype": "Check"
+      "fieldtype": "Check",
+      "description": "فقط پس از تعیین هدف فعال کنید. با خاموش‌بودن این گزینه، عدد ذخیره‌شده زیر به‌عنوان هدف پیش‌فرض اعمال نمی‌شود."
     },
     {
       "fieldname": "green_threshold",
       "label": "آستانه سبز",
-      "fieldtype": "Float"
+      "fieldtype": "Float",
+      "description": "مرز عملکرد مطلوب با همان واحد شاخص؛ برای جهت افزایشی، مقدار برابر یا بیشتر سبز است و برای جهت کاهشی، برابر یا کمتر."
     },
     {
       "fieldname": "red_threshold",
       "label": "آستانه قرمز",
-      "fieldtype": "Float"
+      "fieldtype": "Float",
+      "description": "مرز عملکرد نامطلوب با همان واحد شاخص؛ برای جهت افزایشی، مقدار برابر یا کمتر قرمز است و برای جهت کاهشی، برابر یا بیشتر."
     },
     {
       "fieldname": "thresholds_configured",
       "label": "آستانه‌ها تنظیم شده",
-      "fieldtype": "Check"
+      "fieldtype": "Check",
+      "description": "پس از تعیین هر دو آستانه فعال کنید. با خاموش‌بودن این گزینه، آستانه‌ها در رنگ‌بندی اعمال نمی‌شوند؛ داده معتبر و هدف مشخص نیز برای رنگ‌بندی لازم است."
     }
   ],
   "permissions": [

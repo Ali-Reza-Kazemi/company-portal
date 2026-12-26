@@ -62,9 +62,16 @@ def sync_action_metric(doc, method=None):
     if existing:
         value_doc = frappe.get_doc("Portal Metric Value", existing.name)
         value_doc.update(values)
-        value_doc.save(ignore_permissions=True)
     else:
-        frappe.get_doc({"doctype": "Portal Metric Value", **values}).insert(ignore_permissions=True)
+        value_doc = frappe.get_doc({"doctype": "Portal Metric Value", **values})
+    # Only this in-process document may inherit the action's responsible user.
+    # Keep the session identity and all other validation/target checks intact.
+    previous_sync = getattr(frappe.local, "portal_action_metric_sync", None)
+    frappe.local.portal_action_metric_sync = value_doc
+    try:
+        value_doc.save(ignore_permissions=True)
+    finally:
+        frappe.local.portal_action_metric_sync = previous_sync
 
 
 def ratio(numerator, denominator, percent=True):

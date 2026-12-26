@@ -30,7 +30,9 @@ def denied(fn, **kwargs):
 
 
 try:
-    with portal_fixtures() as f:
+    # Exercise baseline role permissions independently of the site's temporary
+    # report-sharing switch. Its enabled/revoked behavior has a separate test.
+    with portal_fixtures() as f, patch("saeenaria_portal.report_access.shared", return_value=False):
         action = frappe.get_doc(
             dict(
                 doctype="Portal Action",

@@ -10,3 +10,5 @@ def get_context(context):
         raise frappe.Redirect
     context.no_cache = 1
     context.csrf_token = frappe.sessions.get_csrf_token()
+    from saeenaria_portal.import_schema import SCHEMAS
+    context.import_types = [{"value": key, "label": schema["label"]} for key, schema in SCHEMAS.items()]

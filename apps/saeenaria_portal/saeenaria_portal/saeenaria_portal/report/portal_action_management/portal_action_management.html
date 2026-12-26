@@ -1,0 +1,45 @@
+<style>
+@page { size: A4 landscape; margin: 10mm; }
+.action-report-print { direction: rtl; text-align: right; font-family: Tahoma, Arial, sans-serif; font-size: 10pt; color: #182333; }
+.action-report-print h2 { font-size: 17pt; text-align: center; margin: 0 0 5mm; }
+.action-report-print .report-note { font-size: 9pt; margin: 3mm 0; line-height: 1.8; }
+.action-report-print table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.action-report-print th, .action-report-print td { border: 1px solid #aeb7c4; padding: 2mm; text-align: right; vertical-align: top; line-height: 1.8; overflow-wrap: anywhere; }
+.action-report-print th { background: #edf0f5 !important; font-weight: bold; }
+.action-report-print thead { display: table-header-group; }
+.action-report-print tbody { break-inside: avoid; page-break-inside: avoid; }
+.action-report-print .date, .action-report-print .code { direction: ltr; unicode-bidi: isolate; white-space: nowrap; display: inline-block; font-size: 9pt; }
+.action-report-print .detail { font-size: 9pt; background: #fafbfd; }
+.action-report-print .detail p { margin: 1mm 0; white-space: pre-wrap; }
+@media print { .print-format { padding: 0 !important; } }
+</style>
+<div class="action-report-print" lang="fa" dir="rtl">
+    <h2>گزارش مدیریتی اقدامات</h2>
+    {% if (subtitle) { %}<div class="report-note">{{ subtitle }}</div>{% } %}
+    <p class="report-note">تعداد اقدامات این چاپ: {{ data.length }} · تاریخ‌ها شمسی و زمان تکمیل به ساعت سامانه است. سقف دریافت گزارش ۵۰۰ رکورد است.</p>
+    <table>
+        <colgroup><col style="width:9%"><col style="width:20%"><col style="width:15%"><col style="width:12%"><col style="width:10%"><col style="width:9%"><col style="width:6%"><col style="width:10%"><col style="width:9%"></colgroup>
+        <thead><tr><th>شناسه اقدام</th><th>عنوان</th><th>حوزه</th><th>مسئول</th><th>موعد شمسی</th><th>وضعیت اقدام</th><th>پیشرفت</th><th>وضعیت بررسی</th><th>انجام در موعد</th></tr></thead>
+        {% for (var i = 0; i < data.length; i++) { var row = data[i]; %}
+        <tbody>
+            <tr>
+                <td><span class="code">{{ frappe.utils.escape_html(row.action || "—") }}</span></td>
+                <td>{{ frappe.utils.escape_html(row.title || "—") }}</td>
+                <td>{{ frappe.utils.escape_html(row.domain_title || "—") }}</td>
+                <td>{{ frappe.utils.escape_html(row.responsible_name || "—") }}</td>
+                <td><span class="date">{{ frappe.utils.escape_html(row.due_date || "—") }}</span></td>
+                <td>{{ frappe.utils.escape_html(row.status || "—") }}</td>
+                <td>{{ row.progress == null ? "—" : frappe.utils.escape_html(String(row.progress)) + "٪" }}</td>
+                <td>{{ frappe.utils.escape_html(row.review_status || "—") }}</td>
+                <td>{{ frappe.utils.escape_html(row.timing_status || "—") }}</td>
+            </tr>
+            <tr><td colspan="9" class="detail">
+                <p><strong>زمان ثبت تکمیل:</strong> <span class="date">{{ frappe.utils.escape_html(row.completed_at || "—") }}</span> · <strong>موعد هنگام تکمیل:</strong> <span class="date">{{ frappe.utils.escape_html(row.completion_due_date || "—") }}</span> · <strong>نوع داده:</strong> {{ frappe.utils.escape_html(row.data_kind || "—") }}</p>
+                {% if (row.result) { %}<p><strong>نتیجه:</strong> {{ frappe.utils.escape_html(row.result) }}</p>{% } %}
+                {% if (row.obstacle) { %}<p><strong>مانع:</strong> {{ frappe.utils.escape_html(row.obstacle) }}</p>{% } %}
+                {% if (row.description) { %}<p><strong>شرح اقدام:</strong> {{ frappe.utils.escape_html(row.description) }}</p>{% } %}
+            </td></tr>
+        </tbody>
+        {% } %}
+    </table>
+</div>

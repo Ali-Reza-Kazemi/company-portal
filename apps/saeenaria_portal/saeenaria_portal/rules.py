@@ -34,7 +34,8 @@ def validate(doc, method=None):
         frappe.throw("پایان دوره پیش از شروع است")
     private_evidence(doc)
     if doc.doctype == "Portal Metric Value":
-        if not manager and (doc.get("responsible") or "") != (before.get("responsible") or "" if before else ""):
+        action_metric_sync = getattr(frappe.local, "portal_action_metric_sync", None) is doc
+        if not manager and not action_metric_sync and (doc.get("responsible") or "") != (before.get("responsible") or "" if before else ""):
             frappe.throw("تغییر مسئول مقدار شاخص فقط برای مدیریت مجاز است",frappe.PermissionError)
         if not manager:
             baseline_flag = cint(before.has_target) if before else 0

@@ -29,7 +29,7 @@ def timing_status(row, date=None):
     return "Overdue" if due < date else "Due Today" if due == date else "Upcoming"
 
 
-def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None):
+def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsible=None):
     user = frappe.session.user
     if user == "Guest":
         frappe.throw("ورود لازم است", frappe.PermissionError)
@@ -38,6 +38,9 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None):
     filters = {"is_demo": int(is_demo or 0)}
     if mine:
         filters["responsible"] = user
+    elif responsible:
+        # Optional report filter; record permissions still apply through get_list.
+        filters["responsible"] = responsible
     if domain:
         filters["domain"] = domain
     if start and end:

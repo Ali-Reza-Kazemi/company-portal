@@ -12,6 +12,7 @@ from saeenaria_portal.purchase_reports import (
     service,
     sources,
 )
+from saeenaria_portal.purchase_reports.calculations import SEDIMENT_BASELINE_DATE
 from test_support import init_site
 
 init_site()
@@ -28,6 +29,14 @@ try:
         "FactInventory": [dict(ItemCode="A", StockId=1, StockTitle="S", Quantity=10, UnitPrice=5)],
         "FactSales": [],
         "FactMonthlyInventory": [],
+        "FactSedimentBaseline": [
+            dict(
+                ItemCode="A",
+                StockId=1,
+                Quantity=10,
+                SnapshotDate=SEDIMENT_BASELINE_DATE.isoformat(),
+            )
+        ],
     }
     assert all(query["source"] == "sqlserver" for query in sources.QUERIES.values())
     with (
@@ -38,11 +47,14 @@ try:
         patch.object(sources, "connection", side_effect=AssertionError("Legacy source read")),
         patch.object(product_catalog, "active", return_value=True),
         patch.object(product_catalog, "sync_items"),
+        patch.object(product_catalog, "sync_automatic_sediment_periods"),
+        patch.object(product_catalog, "mapping_rows", return_value=inputs["ProductMapping"]),
         patch.object(general_settings, "active", return_value=True),
         patch.object(portal_inputs, "read_inputs", return_value=inputs),
         patch.object(frappe.db, "commit"),
     ):
         service.refresh_data()
+        assert not service.read_snapshot("state")["errors"], service.read_snapshot("state")
         result = service.read_snapshot("combined")
         assert result["processor"] == "portal-native-v2"
         assert set(result["reports"]) == set(service.REPORTS)

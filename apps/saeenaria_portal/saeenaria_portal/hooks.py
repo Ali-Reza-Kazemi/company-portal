@@ -14,7 +14,6 @@ has_permission = {
     "Portal Domain": "saeenaria_portal.permissions.domain_permission",
 }
 doc_events = {"Portal Action": {"validate": "saeenaria_portal.validation.validate_action"}}
-doc_events["Portal Action"]["on_update"] = ["saeenaria_portal.reviews.sync", "saeenaria_portal.metrics.sync_action_metric"]
 
 SCOPED = ["Portal Metric", "Portal Metric Value", "Portal Report", "Portal Decision", "Portal Template", "Portal Record"]
 for _dt in SCOPED:
@@ -44,7 +43,7 @@ app_logo_url = "/assets/saeenaria_portal/images/saeenaria-logo.webp"
 web_include_css.append("/assets/saeenaria_portal/css/login-brand.css?v=2")
 web_include_js = ["/assets/saeenaria_portal/js/login-brand.js?v=3"]
 
-app_include_js.append("/assets/saeenaria_portal/js/desk-persian.js?v=4")
+app_include_js.append("/assets/saeenaria_portal/js/desk-persian.js?v=5")
 
 app_include_js.append("/assets/saeenaria_portal/js/environments.js?v=1")
 web_include_js.append("/assets/saeenaria_portal/js/environments.js?v=1")
@@ -52,6 +51,13 @@ web_include_js.append("/assets/saeenaria_portal/js/environments.js?v=1")
 # Independent review state, invalidated whenever the source activity changes.
 for _dt in ("Portal Action", "Portal Record", "Portal Metric Value", "Portal Report"):
     doc_events[_dt]["on_update"] = "saeenaria_portal.reviews.sync"
+
+# Register all action handlers together so the shared review hook cannot replace
+# metric synchronization. Review first preserves the existing action lifecycle.
+doc_events["Portal Action"]["on_update"] = [
+    "saeenaria_portal.reviews.sync",
+    "saeenaria_portal.metrics.sync_action_metric",
+]
 doc_events["Portal Staff Request"] = {"validate":"saeenaria_portal.staff_requests.validate_request"}
 doc_events["Portal Activity Review"] = {"validate":"saeenaria_portal.reviews.review_validate"}
 has_permission["Portal Staff Request"] = "saeenaria_portal.staff_requests.request_permission"
