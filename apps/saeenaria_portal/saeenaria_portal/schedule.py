@@ -25,7 +25,15 @@ def generate(start=None, end=None):
     from saeenaria_portal.permissions import admin
     if not admin(frappe.session.user):
         frappe.throw("تولید برنامه فقط برای مدیر سامانه مجاز است",frappe.PermissionError)
+    from saeenaria_portal.work_settings import paused
+    if paused():
+        return {"created": 0, "paused": True}
     start, end = getdate(start or today()), getdate(end or today())
+    from saeenaria_portal.work_settings import start_date
+    if start_date():
+        start = max(start, start_date())
+    if start > end:
+        return {"created": 0}
     if end < start or (end-start).days > 366:
         frappe.throw("بازه تولید باید حداکثر یک سال باشد")
     holidays = {getdate(d) for d in frappe.get_all("Portal Holiday",filters={"enabled":1},pluck="date")}
@@ -44,10 +52,10 @@ def generate(start=None, end=None):
                 from saeenaria_portal.purchase_reports.workflow_math import month_bounds
                 target = month_bounds(nominal)[1] + datetime.timedelta(days=1)
                 key = f"{t.name}:{target.isoformat()}"
-            if frappe.db.exists("Portal Action",{"schedule_key":key}):
+            if frappe.db.exists("Portal Action",{"schedule_key":key,"require_manager_review":int(t.get("require_manager_review") or 0)}):
                 continue
             try:
-                action = {"doctype":"Portal Action","title":t.title,"description":t.description,"domain":t.domain,"responsible":t.responsible,"due_date":due,"start_date":begins,"schedule_key":key}
+                action = {"doctype":"Portal Action","title":t.title,"description":t.description,"domain":t.domain,"responsible":t.responsible,"due_date":due,"start_date":begins,"schedule_key":key,"require_manager_review":int(t.get("require_manager_review") or 0)}
                 if t.get("metric"):
                     from saeenaria_portal.metrics import metric_period_bounds
                     metric = frappe.get_doc("Portal Metric", t.metric)

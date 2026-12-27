@@ -31,7 +31,7 @@ try:
   staff.cancel_request(request.name);request.reload();assert request.approval_status=='Cancelled'
   assert all(row.source_type!='Portal Staff Request' for row in r.overview(1)['reviews'])
   frappe.set_user('Administrator')
-  action=frappe.get_doc(dict(doctype='Portal Action',title='آزمون موقت بررسی',domain=fixture.domains[0],responsible=employee,due_date=today(),status='Completed',progress=100,result='خروجی آزمون',is_demo=1)).insert()
+  action=frappe.get_doc(dict(doctype='Portal Action',require_manager_review=1,title='آزمون موقت بررسی',domain=fixture.domains[0],responsible=employee,due_date=today(),status='Completed',progress=100,result='خروجی آزمون',is_demo=1)).insert()
   ar=frappe.get_doc('Portal Activity Review',{'source_key':'Portal Action:'+action.name})
   frappe.set_user(manager);r.decide(ar.name,'Approved','خروجی قابل قبول',str(ar.modified));ar.reload();assert ar.status=='Approved'
   frappe.set_user(employee);action.reload();action.result='خروجی اصلاح‌شده';action.save();ar.reload();assert ar.status=='Pending'
@@ -39,7 +39,7 @@ try:
   except (frappe.PermissionError,frappe.ValidationError):pass
 
   frappe.set_user('Administrator')
-  report=frappe.get_doc(dict(doctype='Portal Report',title='آزمون موقت گزارش',domain=fixture.domains[1],period_start=today(),period_end=today(),status='Draft',achievements='خروجی آزمایشی',is_demo=1)).insert()
+  report=frappe.get_doc(dict(doctype='Portal Report',require_manager_review=1,title='آزمون موقت گزارش',domain=fixture.domains[1],period_start=today(),period_end=today(),status='Draft',achievements='خروجی آزمایشی',is_demo=1)).insert()
   report.status='Submitted';report.save()
   rr=frappe.get_doc('Portal Activity Review',{'source_key':'Portal Report:'+report.name})
   r.assign_reviewer(rr.name,employee,str(rr.modified));rr.reload()
@@ -51,7 +51,7 @@ try:
   frappe.set_user(employee);r.decide(rr.name,'Approved','تأیید گزارش',str(rr.modified));report.reload();assert report.status=='Approved'
   assert r.history(rr.name)
   frappe.set_user('Administrator')
-  record=frappe.get_doc(dict(doctype='Portal Record',title='آزمون موقت ورودی',domain=fixture.domains[1],responsible=delegate,record_type='Ticket',external_id=frappe.generate_hash(length=12),record_date=today(),details='بررسی موقت',is_demo=1)).insert()
+  record=frappe.get_doc(dict(doctype='Portal Record',require_manager_review=1,title='آزمون موقت ورودی',domain=fixture.domains[1],responsible=delegate,record_type='Ticket',external_id=frappe.generate_hash(length=12),record_date=today(),details='بررسی موقت',is_demo=1)).insert()
   vr=frappe.get_doc('Portal Activity Review',{'source_key':'Portal Record:'+record.name})
   r.assign_reviewer(vr.name,employee,str(vr.modified));vr.reload()
   frappe.set_user(employee);r.decide(vr.name,'Approved','تأیید رخداد',str(vr.modified));vr.reload();assert vr.status=='Approved'
@@ -65,7 +65,7 @@ try:
   except frappe.PermissionError:pass
   frappe.set_user('Administrator')
   metric=frappe.get_doc(dict(doctype='Portal Metric',domain=fixture.domains[0],title='Test metric',definition='Test',unit='count',direction='Higher')).insert().name
-  mv=frappe.get_doc(dict(doctype='Portal Metric Value',domain=fixture.domains[0],metric=metric,period_start='2030-01-01',period_end='2030-01-07',data_status='Valid',actual=2,has_target=1,target=3,is_demo=1)).insert()
+  mv=frappe.get_doc(dict(doctype='Portal Metric Value',require_manager_review=1,domain=fixture.domains[0],metric=metric,period_start='2030-01-01',period_end='2030-01-07',data_status='Valid',actual=2,has_target=1,target=3,is_demo=1)).insert()
   mr=frappe.get_doc('Portal Activity Review',{'source_key':'Portal Metric Value:'+mv.name})
   r.assign_reviewer(mr.name,employee,str(mr.modified));mr.reload()
   frappe.set_user(employee);r.decide(mr.name,'Approved','مقادیر کنترل شد',str(mr.modified));mr.reload();assert mr.status=='Approved'

@@ -20,7 +20,9 @@
     "snapshot_view",
     "snapshot",
     "is_demo",
-    "inventory_snapshot"
+    "inventory_snapshot",
+    "require_manager_review",
+    "review_requested"
   ],
   "fields": [
     {
@@ -112,6 +114,20 @@
       "options": "Portal Inventory Snapshot",
       "read_only": 1,
       "hidden": 1
+    },
+    {
+      "fieldname": "require_manager_review",
+      "label": "الزام تأیید مدیر",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "فقط در صورت فعال بودن این گزینه یا درخواست کارمند، فعالیت وارد صف تأیید می‌شود."
+    },
+    {
+      "fieldname": "review_requested",
+      "label": "درخواست تأیید توسط کارمند",
+      "fieldtype": "Check",
+      "default": "0",
+      "read_only": 1
     }
   ],
   "permissions": [

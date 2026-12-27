@@ -10,7 +10,7 @@ try:
  with portal_fixtures() as f:
   def report():
    frappe.set_user(f.employee)
-   doc=frappe.get_doc(dict(doctype='Portal Report',title='Test delegated report',domain=f.domains[0],period_start=today(),period_end=today(),status='Draft',achievements='Test',is_demo=1)).insert()
+   doc=frappe.get_doc(dict(doctype='Portal Report',review_requested=1,title='Test delegated report',domain=f.domains[0],period_start=today(),period_end=today(),status='Draft',achievements='Test',is_demo=1)).insert()
    doc.status='Submitted';doc.save()
    review=frappe.get_doc('Portal Activity Review',{'source_key':'Portal Report:'+doc.name})
    frappe.set_user('Administrator')

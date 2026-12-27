@@ -27,6 +27,7 @@ def denied(fn, *args, **kwargs):
 
 try:
     with portal_fixtures() as f:
+        frappe.db.set_single_value("Portal Work Settings", "pause_automatic_work", 0)
         # A manager may select a System User without a portal role.
         user_doc = frappe.get_doc("User", f.other)
         role = frappe.get_doc(
@@ -70,6 +71,7 @@ try:
             status="In Progress",
             progress=25,
             result="Prepared",
+            request_review=1,
             expected_modified=str(row.modified),
         )
         before_upload = frappe.db.get_value("Portal Action", action.name, "modified")

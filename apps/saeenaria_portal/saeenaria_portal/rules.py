@@ -21,6 +21,8 @@ def private_evidence(doc):
                 frappe.throw("این فایل به رکورد دیگری متصل است")
 
 def validate(doc, method=None):
+    from saeenaria_portal.review_policy import validate_policy
+    validate_policy(doc)
     user = frappe.session.user
     before = doc.get_doc_before_save()
     delegated_review = bool(getattr(frappe.local,"portal_review_decision",None)==(doc.doctype,doc.name) and doc.doctype == "Portal Report")

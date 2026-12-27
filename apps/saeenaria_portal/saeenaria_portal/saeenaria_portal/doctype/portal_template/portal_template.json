@@ -22,7 +22,8 @@
     "enabled",
     "allow_external_responsible",
     "responsible_name",
-    "description_preview"
+    "description_preview",
+    "require_manager_review"
   ],
   "fields": [
     {
@@ -136,6 +137,13 @@
       "fieldtype": "Int",
       "default": "0",
       "description": "روز تناوب، شروع کار است؛ موعد پایان به تعداد این روزها و سپس تا اولین روز کاری عقب می‌رود. صفر یعنی انجام در همان روز."
+    },
+    {
+      "fieldname": "require_manager_review",
+      "label": "الزام تأیید مدیر",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "فقط در صورت فعال بودن این گزینه یا درخواست کارمند، فعالیت وارد صف تأیید می‌شود."
     }
   ],
   "permissions": [

@@ -1,0 +1,45 @@
+{
+  "doctype": "DocType",
+  "name": "Portal Work Settings",
+  "module": "Saeenaria Portal",
+  "issingle": 1,
+  "custom": 0,
+  "track_changes": 1,
+  "field_order": [
+    "pause_automatic_work",
+    "work_start_date"
+  ],
+  "fields": [
+    {
+      "fieldname": "pause_automatic_work",
+      "fieldtype": "Check",
+      "label": "توقف موقت تولید کارها و خروجی‌های خودکار پیش از تحویل",
+      "default": "0",
+      "description": "تعریف برنامه‌ها و دریافت داده‌های سپیدار/دیدار حفظ می‌شوند. پس از تحویل، این گزینه را بردارید؛ کارهای گذشته بازتولید نمی‌شوند."
+    },
+    {
+      "fieldname": "work_start_date",
+      "fieldtype": "Date",
+      "label": "تاریخ شروع بهره‌برداری / عدم بازتولید گذشته",
+      "read_only": 1,
+      "description": "هنگام خروج از توقف، تاریخ همان روز ثبت می‌شود. کار و خروجی مربوط به پیش از این تاریخ بازتولید نمی‌شود."
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1
+    },
+    {
+      "role": "Portal Administrator",
+      "read": 1,
+      "write": 1
+    },
+    {
+      "role": "Company Director",
+      "read": 1,
+      "write": 1
+    }
+  ]
+}

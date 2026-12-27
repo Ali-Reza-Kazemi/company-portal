@@ -7,11 +7,7 @@ import frappe
 from frappe.utils import get_datetime, getdate, today
 
 from saeenaria_portal.csv_safety import safe_csv_cell
-from saeenaria_portal.permissions import (
-    admin,
-    managed_domains,
-    roles,
-)
+from saeenaria_portal.permissions import admin
 from saeenaria_portal.user_names import display_name
 
 
@@ -33,8 +29,7 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
     user = frappe.session.user
     if user == "Guest":
         frappe.throw("ورود لازم است", frappe.PermissionError)
-    manager = admin(user) or "Company Director" in roles(user) or bool(managed_domains(user))
-    mine = not manager if mine in (None, "") else bool(int(mine))
+    mine = True if mine in (None, "") else bool(int(mine))
     filters = {"is_demo": int(is_demo or 0)}
     if mine:
         filters["responsible"] = user
@@ -83,6 +78,8 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
             "completed_by",
             "completion_due_date",
             "schedule_key",
+            "require_manager_review",
+            "review_requested",
         ],
         order_by="due_date asc",
         limit_page_length=500,
@@ -132,7 +129,11 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
     for row in actions:
         row["attachments"] = action_files(action_docs[row.name])
         row["can_attach"] = editable(action_docs[row.name])
-        row["review_status"] = reviews.get(row.name)
+        from saeenaria_portal.review_policy import required
+
+        row["review_status"] = reviews.get(row.name) or (
+            "Pending" if required(action_docs[row.name]) and row.progress else "Not Required"
+        )
         row["responsible_name"] = (
             user_names.get(row.responsible, "کاربر بدون نام") if row.responsible else "ثبت نشده"
         )
@@ -164,7 +165,9 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
     }
 
 
-def update_progress(name, status, progress, result="", obstacle="", expected_modified=None):
+def update_progress(
+    name, status, progress, result="", obstacle="", expected_modified=None, request_review=0
+):
     doc = frappe.get_doc("Portal Action", name)
     if not admin(frappe.session.user) and doc.responsible != frappe.session.user:
         frappe.throw("فقط مسئول اقدام می‌تواند پیشرفت آن را ثبت کند", frappe.PermissionError)
@@ -181,6 +184,8 @@ def update_progress(name, status, progress, result="", obstacle="", expected_mod
         result,
         obstacle,
     )
+    if int(request_review or 0):
+        doc.review_requested = 1
     # Assignment authorizes this narrow progress operation even when the user's
     # Desk role is read-only. Document validation still restricts every field.
     doc.save(ignore_permissions=True)
@@ -203,6 +208,7 @@ def save_action(data):
         "result",
         "is_demo",
         "allow_external_responsible",
+        "require_manager_review",
     }
     values = {key: value for key, value in data.items() if key in allowed}
     if data.get("name"):

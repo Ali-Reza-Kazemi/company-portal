@@ -33,7 +33,9 @@
     "evidence",
     "baseline_snapshot",
     "locked",
-    "is_demo"
+    "is_demo",
+    "require_manager_review",
+    "review_requested"
   ],
   "fields": [
     {
@@ -191,6 +193,20 @@
       "fieldname": "is_demo",
       "label": "آزمایشی",
       "fieldtype": "Check"
+    },
+    {
+      "fieldname": "require_manager_review",
+      "label": "الزام تأیید مدیر",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "فقط در صورت فعال بودن این گزینه یا درخواست کارمند، فعالیت وارد صف تأیید می‌شود."
+    },
+    {
+      "fieldname": "review_requested",
+      "label": "درخواست تأیید توسط کارمند",
+      "fieldtype": "Check",
+      "default": "0",
+      "read_only": 1
     }
   ],
   "permissions": [

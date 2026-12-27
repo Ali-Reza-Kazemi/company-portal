@@ -8,12 +8,12 @@ from saeenaria_portal.testing import portal_fixtures
 try:
     with portal_fixtures() as f:
         metric = frappe.get_doc(dict(
-            doctype="Portal Metric", domain=f.domains[0], title="Hook regression",
+            doctype="Portal Metric", require_manager_review=1, domain=f.domains[0], title="Hook regression",
             definition="Disposable regression fixture", unit="count",
             direction="Higher", frequency="Monthly",
         )).insert()
         action = frappe.get_doc(dict(
-            doctype="Portal Action", domain=f.domains[0], responsible=f.employee,
+            doctype="Portal Action", review_requested=1, domain=f.domains[0], responsible=f.employee,
             title="Hook regression", due_date="2099-01-15", metric=metric.name,
             status="Open", progress=0, is_demo=1,
         )).insert()
@@ -46,7 +46,7 @@ try:
         except frappe.PermissionError:
             pass
         plain = frappe.get_doc(dict(
-            doctype="Portal Action", domain=f.domains[0], responsible=f.employee,
+            doctype="Portal Action", review_requested=1, domain=f.domains[0], responsible=f.employee,
             title="No metric", due_date="2099-01-15", status="Completed",
             progress=100, result="Done", is_demo=1,
         )).insert()

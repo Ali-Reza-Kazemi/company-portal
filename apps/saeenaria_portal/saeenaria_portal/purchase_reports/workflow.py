@@ -178,9 +178,17 @@ def weekly_payload(start, end, reconstructed=False):
 
 def capture_weekly_history(weeks=12):
     """Reconstruct missing complete weeks from current CRM; never rewrite frozen versions."""
+    from saeenaria_portal.work_settings import paused
+
+    if paused():
+        return {"paused": True}
     start, end = math.previous_week(getdate(today()))
     for offset in range(1, weeks):
         first, last = start - timedelta(weeks=offset), end - timedelta(weeks=offset)
+        from saeenaria_portal.work_settings import start_date
+
+        if start_date() and last < start_date():
+            continue
         if not frappe.db.exists(
             "Portal Inventory Snapshot",
             {
@@ -211,6 +219,10 @@ def publish_values(snapshot):
 
 def capture_all(wait=False):
     """Job entry; each kind commits separately and has its own failure indicator."""
+    from saeenaria_portal.work_settings import paused
+
+    if paused():
+        return {"paused": True}
     from filelock import FileLock, Timeout
 
     folder = storage()
@@ -224,7 +236,12 @@ def capture_all(wait=False):
             try:
                 for kind in ("Weekly", "Cash", "Monthly"):
                     try:
-                        snapshot = save_payload(build_payload(kind))
+                        payload = build_payload(kind)
+                        from saeenaria_portal.work_settings import start_date
+
+                        if start_date() and getdate(payload["end"]) < start_date():
+                            continue
+                        snapshot = save_payload(payload)
                         publish_values(snapshot)
                         if kind == "Weekly":
                             capture_weekly_history()
@@ -246,6 +263,10 @@ def capture_all(wait=False):
 
 
 def enqueue_daily():
+    from saeenaria_portal.work_settings import paused
+
+    if paused():
+        return {"paused": True}
     if frappe.db.exists("Portal Template", "INVPLAN-cancel"):
         frappe.enqueue(
             "saeenaria_portal.purchase_reports.workflow.capture_all",
@@ -307,6 +328,10 @@ def _stockout_average_text(value):
 
 def consolidate_stockout_alerts():
     """Keep one readable inventory alarm per day and preserve item records as history."""
+    from saeenaria_portal.work_settings import paused
+
+    if paused():
+        return {"paused": True}
     rows = frappe.get_all(
         "Portal Record",
         filters={
@@ -338,6 +363,10 @@ def consolidate_stockout_alerts():
     created, updated, archived = 0, 0, 0
     snapshot_cache = {}
     for day, items in grouped.items():
+        from saeenaria_portal.work_settings import start_date
+
+        if start_date() and day < start_date():
+            continue
         items.sort(key=lambda row: (str(row.item_code or ""), row.name))
         lines = [
             "آلارم تجمیعی پایان روز",
@@ -427,6 +456,10 @@ def public_snapshot(doc):
 
 
 def detect_stockout(snapshot):
+    from saeenaria_portal.work_settings import paused
+
+    if paused():
+        return {"paused": True}
     payload = json.loads(snapshot.payload)
     previous = read_snapshot("workflow-stock-baseline")
     current = {r["code"]: r for r in payload["evidence"].get("reference_stock", [])}

@@ -7,7 +7,7 @@ from saeenaria_portal.permissions import admin, roles
 from saeenaria_portal.services.actions import dashboard
 
 STATUS = {"Open": "شروع‌نشده", "In Progress": "در حال انجام", "Blocked": "دارای مانع", "Completed": "تکمیل‌شده", "Cancelled": "لغوشده"}
-REVIEW = {"Pending": "در انتظار بررسی", "Approved": "تأییدشده", "Returned": "برگشت برای اصلاح", "Cancelled": "لغوشده"}
+REVIEW = {"Not Required": "بی‌نیاز از تأیید", "Pending": "در انتظار بررسی", "Approved": "تأییدشده", "Returned": "برگشت برای اصلاح", "Cancelled": "لغوشده"}
 TIMING = {"On Time": "انجام در موعد", "Late": "انجام با تأخیر", "Overdue": "عقب‌افتاده", "Due Today": "موعد امروز", "Upcoming": "موعد آینده", "Cancelled": "لغوشده", "Unknown": "زمان تکمیل نامشخص"}
 
 

@@ -19,7 +19,9 @@
     "source_updated_at",
     "dedup_key",
     "is_demo",
-    "responsible"
+    "responsible",
+    "require_manager_review",
+    "review_requested"
   ],
   "fields": [
     {
@@ -108,6 +110,20 @@
       "label": "مسئول پاسخ‌گویی",
       "read_only": 1,
       "hidden": 1
+    },
+    {
+      "fieldname": "require_manager_review",
+      "label": "الزام تأیید مدیر",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "فقط در صورت فعال بودن این گزینه یا درخواست کارمند، فعالیت وارد صف تأیید می‌شود."
+    },
+    {
+      "fieldname": "review_requested",
+      "label": "درخواست تأیید توسط کارمند",
+      "fieldtype": "Check",
+      "default": "0",
+      "read_only": 1
     }
   ],
   "permissions": [

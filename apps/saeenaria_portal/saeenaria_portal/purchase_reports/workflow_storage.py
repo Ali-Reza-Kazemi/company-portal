@@ -68,6 +68,10 @@ def save_payload(payload):
 
 
 def publish_values(snapshot):
+    from saeenaria_portal.work_settings import paused
+
+    if paused():
+        return
     from .workflow import metric_name, owner
 
     if snapshot.kind == "Cash":

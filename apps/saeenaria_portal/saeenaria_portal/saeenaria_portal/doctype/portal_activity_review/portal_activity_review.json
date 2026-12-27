@@ -58,7 +58,7 @@
       "fieldname": "status",
       "label": "وضعیت بررسی",
       "fieldtype": "Select",
-      "options": "Pending\nApproved\nReturned\nCancelled",
+      "options": "Pending\nApproved\nReturned\nCancelled\nNot Required",
       "read_only": 1
     },
     {

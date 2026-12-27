@@ -58,7 +58,7 @@ def editable(action, owner=None, lock=False):
         for_update=lock,
     )
     if review:
-        reviewed = review.status not in ("Pending", "Returned")
+        reviewed = review.status not in ("Pending", "Returned", "Not Required")
     return bool(
         user != "Guest"
         and (admin(user) or user == action.responsible)

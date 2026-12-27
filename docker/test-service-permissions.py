@@ -36,6 +36,7 @@ try:
         action = frappe.get_doc(
             dict(
                 doctype="Portal Action",
+                require_manager_review=1,
                 title="=HYPERLINK(1)",
                 domain=f.domains[0],
                 responsible=f.employee,

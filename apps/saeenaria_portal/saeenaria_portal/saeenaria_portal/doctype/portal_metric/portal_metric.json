@@ -25,7 +25,8 @@
     "threshold_section",
     "thresholds_configured",
     "green_threshold",
-    "red_threshold"
+    "red_threshold",
+    "require_manager_review"
   ],
   "fields": [
     {
@@ -146,6 +147,13 @@
       "label": "آستانه‌ها تنظیم شده",
       "fieldtype": "Check",
       "description": "پس از تعیین هر دو آستانه فعال کنید. با خاموش‌بودن این گزینه، آستانه‌ها در رنگ‌بندی اعمال نمی‌شوند؛ داده معتبر و هدف مشخص نیز برای رنگ‌بندی لازم است."
+    },
+    {
+      "fieldname": "require_manager_review",
+      "label": "الزام تأیید مدیر",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "فقط در صورت فعال بودن این گزینه یا درخواست کارمند، فعالیت وارد صف تأیید می‌شود."
     }
   ],
   "permissions": [

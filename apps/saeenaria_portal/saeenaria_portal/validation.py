@@ -3,6 +3,8 @@ from frappe.utils import getdate, now_datetime
 from saeenaria_portal.permissions import admin, can_domain, roles, can_assign
 
 def validate_action(doc, method=None):
+    from saeenaria_portal.review_policy import validate_policy
+    validate_policy(doc)
     user = frappe.session.user
     previous = doc.get_doc_before_save()
     external_self = bool(previous and previous.responsible==user and doc.responsible==user and previous.domain==doc.domain)

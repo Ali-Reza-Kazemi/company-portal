@@ -144,6 +144,8 @@ def can_review(review, user):
 
     if review.source_type not in SOURCES or automatic_review(review):
         return False
+    if review.status == "Not Required":
+        return False
     if user == "Guest" or user == review.employee:
         return False
     if leadership(user):
@@ -198,6 +200,8 @@ def snapshot(doc):
             value = str(get_time(value))
         values[key] = value
     values["evidence"] = doc.get("evidence") or None
+    values["require_manager_review"] = cint(doc.get("require_manager_review"))
+    values["review_requested"] = cint(doc.get("review_requested"))
     text = json.dumps(values, ensure_ascii=False, default=str, sort_keys=True)
     return text, hashlib.sha256(text.encode()).hexdigest()
 
@@ -214,12 +218,25 @@ def sync(doc, method=None):
     text, digest = snapshot(doc)
     key = doc.doctype + ":" + doc.name
     name = frappe.db.get_value("Portal Activity Review", {"source_key": key}, "name")
+    from saeenaria_portal.review_policy import required
+
+    if not required(doc):
+        if name:
+            review = frappe.get_doc("Portal Activity Review", name)
+            if review.status in ("Pending", "Returned"):
+                review.status = "Not Required"
+                review.review_note = "این فعالیت الزام تأیید مدیر ندارد"
+                review.reviewed_by = None
+                review.reviewed_at = None
+                save_review(review)
+        return
     if not name:
         if (
             doc.doctype == "Portal Action"
             and doc.status != "Completed"
             and not doc.progress
             and not doc.result
+            and not doc.get("review_requested")
         ):
             return
         if doc.doctype == "Portal Report" and doc.status != "Submitted":
@@ -227,7 +244,12 @@ def sync(doc, method=None):
     if name:
         review = frappe.get_doc("Portal Activity Review", name)
         if review.source_hash == digest and not (
-            doc.doctype == "Portal Report"
+            review.status == "Not Required"
+            or (
+                review.status == "Returned"
+                and getattr(frappe.local, "portal_review_resubmit", None) == (doc.doctype, doc.name)
+            )
+            or doc.doctype == "Portal Report"
             and doc.status == "Submitted"
             and review.status == "Returned"
         ):
@@ -289,6 +311,7 @@ def overview(is_demo=0):
         row["can_assign"] = assignable(row, user) and row.status not in (
             "Approved",
             "Cancelled",
+            "Not Required",
         )
         row["series_key"] = review_series(row)
         row["attachments"] = []
@@ -325,8 +348,8 @@ def assign_reviewer(name, reviewer, expected_modified):
         frappe.throw("تعیین بررسی‌کننده فقط برای مدیر مجاز است", frappe.PermissionError)
     if str(doc.modified) != str(expected_modified):
         frappe.throw("اطلاعات تغییر کرده؛ صفحه را تازه کنید")
-    if doc.status == "Cancelled":
-        frappe.throw("درخواست لغو شده است")
+    if doc.status in ("Cancelled", "Not Required"):
+        frappe.throw("این فعالیت در صف تأیید نیست")
     if doc.status == "Approved":
         frappe.throw("مورد تأییدشده به بررسی دوباره نیاز ندارد؛ برای تغییر محتوا اصلاحیه ثبت کنید")
     if reviewer and (

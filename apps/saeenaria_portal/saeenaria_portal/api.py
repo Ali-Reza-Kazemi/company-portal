@@ -31,7 +31,9 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
 
 
 @frappe.whitelist(methods=["POST"])
-def update_progress(name, status, progress, result="", obstacle="", expected_modified=None):
+def update_progress(
+    name, status, progress, result="", obstacle="", expected_modified=None, request_review=0
+):
     return actions.update_progress(
         name=name,
         status=status,
@@ -39,6 +41,7 @@ def update_progress(name, status, progress, result="", obstacle="", expected_mod
         result=result,
         obstacle=obstacle,
         expected_modified=expected_modified,
+        request_review=request_review,
     )
 
 

@@ -77,3 +77,5 @@ scheduler_events.setdefault("hourly", []).append("saeenaria_portal.sales_reports
 # Protect action evidence through both the portal and native File endpoints.
 doc_events["File"] = {event: "saeenaria_portal.attachments.guard" for event in ("before_insert", "before_validate")}
 extend_doctype_class = {"File": ["saeenaria_portal.attachments.ActionEvidenceMixin"]}
+
+app_include_js.append("/assets/saeenaria_portal/js/review-policy.js?v=1")

@@ -12,7 +12,7 @@ try:
   for name in (template_a,template_b):
    frappe.get_doc(dict(doctype='Portal Template',domain=fixture.domains[0],title=name,responsible=employee,frequency='Daily',enabled=1)).insert(set_name=name)
   def action(template,date):
-   d=frappe.get_doc(dict(doctype='Portal Action',title='TEST persistent review',description='TEST',domain=fixture.domains[0],responsible=employee,due_date=date,start_date=date,status='Completed',progress=100,result='TEST',schedule_key=template+':'+date,is_demo=0)).insert(ignore_permissions=True)
+   d=frappe.get_doc(dict(doctype='Portal Action',require_manager_review=1,title='TEST persistent review',description='TEST',domain=fixture.domains[0],responsible=employee,due_date=date,start_date=date,status='Completed',progress=100,result='TEST',schedule_key=template+':'+date,is_demo=0)).insert(ignore_permissions=True)
    return frappe.get_doc('Portal Activity Review',{'source_key':'Portal Action:'+d.name})
   first=action(template_a,'2099-01-03');other=action(template_b,'2099-01-04')
   r.assign_reviewer(first.name,second,str(first.modified));first.reload()
@@ -26,7 +26,7 @@ try:
   r.revoke_delegation(rule.name,str(rule.modified));assert not r.can_review(future,second)
   # Bulk preview is explicit and version checked, never revives a final approval.
   def oneoff():
-   d=frappe.get_doc(dict(doctype='Portal Record',domain=fixture.domains[0],title='TEST one-off review',responsible=employee,record_type='Supply Request',record_date=today(),external_id=frappe.generate_hash(length=20),is_demo=0)).insert(ignore_permissions=True)
+   d=frappe.get_doc(dict(doctype='Portal Record',require_manager_review=1,domain=fixture.domains[0],title='TEST one-off review',responsible=employee,record_type='Supply Request',record_date=today(),external_id=frappe.generate_hash(length=20),is_demo=0)).insert(ignore_permissions=True)
    return frappe.get_doc('Portal Activity Review',{'source_key':'Portal Record:'+d.name})
   assert r.preview_bulk_reviewer(fixture.domains[0],delegate,[first.name])['skipped']
   first,other=oneoff(),oneoff()

@@ -11,6 +11,7 @@ def automatic_source(doc):
     if doc.get('is_demo'):return False
     if doc.doctype=='Portal Metric Value':return (doc.get('source') or '').startswith('پایش خودکار موجودی / ')
     if doc.doctype=='Portal Report':return bool(doc.get('inventory_snapshot'))
+    if doc.doctype=='Portal Record':return (doc.get('channel')=='inventory-monitoring' and (doc.get('external_id') or '').startswith('inventory-auto-alarm'))
     if doc.doctype=='Portal Action':return automatic_action(doc.get('schedule_key'))
     return False
 
