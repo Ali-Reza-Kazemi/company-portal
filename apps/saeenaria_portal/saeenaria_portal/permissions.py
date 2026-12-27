@@ -47,15 +47,15 @@ def action_query(user=None):
 def domain_query(user=None):
     return scope_query(user).replace("`tabPortal Action`.`domain`", "`tabPortal Domain`.`name`")
 
-def action_permission(doc, user=None, permission_type=None):
+def action_permission(doc, user=None, permission_type=None, ptype=None):
+    permission_type = ptype or permission_type
     user = user or frappe.session.user
     if permission_type == "create":
         return can_assign(user, doc.domain) or can_domain(user, doc.domain, write=True)
     if doc.responsible == user and permission_type in (None,"read","select","write","print","export"):
         return True
     if permission_type == "write":
-        return admin(user) or (can_domain(user, doc.domain, write=True) and
-            (doc.responsible == user or doc.domain in managed_domains(user)))
+        return can_assign(user, doc.domain)
     return can_domain(user, doc.domain, permission_type not in (None, "read", "select", "print", "export"))
 
 

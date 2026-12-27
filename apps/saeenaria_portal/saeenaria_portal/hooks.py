@@ -73,3 +73,7 @@ after_migrate.append("saeenaria_portal.purchase_reports.general_settings.initial
 
 after_migrate.append("saeenaria_portal.sales_reports.service.initialize")
 scheduler_events.setdefault("hourly", []).append("saeenaria_portal.sales_reports.service.auto_refresh")
+
+# Protect action evidence through both the portal and native File endpoints.
+doc_events["File"] = {event: "saeenaria_portal.attachments.guard" for event in ("before_insert", "before_validate")}
+extend_doctype_class = {"File": ["saeenaria_portal.attachments.ActionEvidenceMixin"]}

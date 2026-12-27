@@ -9,15 +9,25 @@ from saeenaria_portal.services.actions import (
 
 
 @frappe.whitelist(methods=["POST"])
-def export_actions(names, domain=None, start=None, end=None, is_demo=0, mine=None):
+def export_actions(
+    names, domain=None, start=None, end=None, is_demo=0, mine=None, responsible=None
+):
     return actions.export_actions(
-        names=names, domain=domain, start=start, end=end, is_demo=is_demo, mine=mine
+        names=names,
+        domain=domain,
+        start=start,
+        end=end,
+        is_demo=is_demo,
+        mine=mine,
+        responsible=responsible,
     )
 
 
 @frappe.whitelist()
-def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None):
-    return actions.dashboard(domain=domain, start=start, end=end, is_demo=is_demo, mine=mine)
+def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsible=None):
+    return actions.dashboard(
+        domain=domain, start=start, end=end, is_demo=is_demo, mine=mine, responsible=responsible
+    )
 
 
 @frappe.whitelist(methods=["POST"])

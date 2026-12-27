@@ -1,6 +1,7 @@
 import datetime
-import jdatetime
+
 import frappe
+import jdatetime
 from frappe.utils import getdate, today
 
 
@@ -31,18 +32,22 @@ def generate(start=None, end=None):
     created = 0
     for t in frappe.get_all("Portal Template",filters={"enabled":1},fields=["*"]):
         from saeenaria_portal.automatic_work import automatic_template
-        if not t.responsible or automatic_template(t.name): continue
+        if not t.responsible or automatic_template(t.name):
+            continue
         for nominal in nominal_dates(t,start,end):
-            if t.frequency == "Daily" and (nominal.weekday() in (3,4) or nominal in holidays): continue
-            due = next_workday(nominal,holidays)
+            if t.frequency == "Daily" and (nominal.weekday() in (3,4) or nominal in holidays):
+                continue
+            begins = next_workday(nominal,holidays)
+            due = next_workday(begins + datetime.timedelta(days=int(t.get("preparation_days") or 0)),holidays)
             key = f"{t.name}:{nominal.isoformat()}"
             if t.name == "INVPLAN-forecast":
                 from saeenaria_portal.purchase_reports.workflow_math import month_bounds
                 target = month_bounds(nominal)[1] + datetime.timedelta(days=1)
                 key = f"{t.name}:{target.isoformat()}"
-            if frappe.db.exists("Portal Action",{"schedule_key":key}): continue
+            if frappe.db.exists("Portal Action",{"schedule_key":key}):
+                continue
             try:
-                action = {"doctype":"Portal Action","title":t.title,"description":t.description,"domain":t.domain,"responsible":t.responsible,"due_date":due,"start_date":due,"schedule_key":key}
+                action = {"doctype":"Portal Action","title":t.title,"description":t.description,"domain":t.domain,"responsible":t.responsible,"due_date":due,"start_date":begins,"schedule_key":key}
                 if t.get("metric"):
                     from saeenaria_portal.metrics import metric_period_bounds
                     metric = frappe.get_doc("Portal Metric", t.metric)

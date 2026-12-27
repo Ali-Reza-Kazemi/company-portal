@@ -53,35 +53,44 @@
  if(!form||!dialog)return;
  const resultField=document.getElementById('update-result');
  const fileLabel=document.createElement('label');fileLabel.textContent='پیوست فایل (اختیاری)';fileLabel.htmlFor='progress-attachment';
- const fileInput=document.createElement('input');fileInput.id='progress-attachment';fileInput.type='file';fileInput.accept='*/*';fileInput.style.width='100%';
+ const fileInput=document.createElement('input');fileInput.id='progress-attachment';fileInput.type='file';fileInput.accept='*/*';fileInput.multiple=true;fileInput.style.width='100%';
  const fileHelp=document.createElement('small');fileHelp.className='muted';fileHelp.textContent='فایل به همین کار پیوست می‌شود؛ حداکثر حجم مجاز سامانه اعمال خواهد شد.';
  resultField?.after(fileLabel,fileInput,fileHelp);
+ const existing=document.createElement('div');fileHelp.after(existing);
  let selectedAction=null,uploading=false;
+ function showFiles(){existing.replaceChildren();for(const file of selectedAction?.attachments||[]){const row=document.createElement('p'),link=document.createElement('a');link.textContent=file.file_name;link.href=file.file_url;link.target='_blank';link.rel='noopener';row.append(link);if(file.can_delete){const remove=document.createElement('button');remove.type='button';remove.textContent='حذف / جایگزینی';remove.onclick=async()=>{remove.disabled=true;try{const response=await fetch('/api/method/saeenaria_portal.attachments.remove',{method:'POST',headers:{'Content-Type':'application/json','X-Frappe-CSRF-Token':document.querySelector('meta[name=csrf-token]').content},body:JSON.stringify({name:file.name})});const payload=await response.json();if(!response.ok||payload.exc)throw Error('حذف فایل مجاز نیست یا انجام نشد.');selectedAction.attachments=selectedAction.attachments.filter(f=>f.name!==file.name);showFiles();}catch(e){document.getElementById('progress-feedback').textContent=e.message;remove.disabled=false;}};row.append(remove);}existing.append(row);}}
+ const uploaded=new Set();fileInput.addEventListener('change',()=>uploaded.clear());
  const originalOpen=window.openProgress;
  if(typeof originalOpen==='function'){
-  window.openProgress=function(action){selectedAction=action;fileInput.value='';return originalOpen.apply(this,arguments);};
+  window.openProgress=function(action){selectedAction=action;fileInput.value='';uploaded.clear();showFiles();fileInput.disabled=!action.can_attach;fileHelp.textContent=action.can_attach?'چند فایل را همزمان انتخاب کنید. برای جایگزینی، فایل قبلی را حذف و فایل تازه را انتخاب کنید.':'پیوست‌های تأییدشده فقط قابل مشاهده‌اند؛ برای اصلاح، ابتدا مدیر باید کار را برگرداند.';return originalOpen.apply(this,arguments);};
  }
  async function upload(){
-  const file=fileInput.files?.[0];
-  if(!file||!selectedAction)return;
-  if(file.size>50*1024*1024)throw Error('حجم فایل بیش از ۵۰ مگابایت است.');
-  const data=new FormData();data.append('file',file,file.name);data.append('doctype','Portal Action');data.append('docname',selectedAction.name);data.append('is_private','1');
+  if(!selectedAction)return;
+  const files=[...fileInput.files];
+  if(files.some(file=>file.size>50*1024*1024))throw Error('حجم هر فایل باید حداکثر ۵۰ مگابایت باشد.');
+  for(const file of files){
+  if(uploaded.has(file))continue;
+  const data=new FormData();data.append('file',file,file.name);data.append('action',selectedAction.name);
   const token=document.querySelector('meta[name=csrf-token]')?.content||'';
-  const response=await fetch('/api/method/upload_file',{method:'POST',headers:{'X-Frappe-CSRF-Token':token},body:data});
+  const response=await fetch('/api/method/saeenaria_portal.attachments.upload',{method:'POST',headers:{'X-Frappe-CSRF-Token':token},body:data});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||payload.exc)throw Error('آپلود فایل انجام نشد؛ نوع یا حجم فایل را بررسی کنید.');
+  uploaded.add(file);const saved=payload.message;selectedAction.attachments=selectedAction.attachments||[];selectedAction.attachments.push({name:saved.name,file_name:saved.file_name,file_url:'/api/method/saeenaria_portal.attachments.download?name='+saved.name,can_delete:true});showFiles();
+  }
+  fileInput.value='';
  }
  form.addEventListener('submit',async event=>{
-  if(uploading||!fileInput.files?.length)return;
+  if(uploading){event.preventDefault();event.stopImmediatePropagation();return;}
+  if(!fileInput.files?.length)return;
   event.preventDefault();event.stopImmediatePropagation();uploading=true;
   const button=document.getElementById('save-progress'),feedback=document.getElementById('progress-feedback');
-  if(button)button.disabled=true;
+  if(button)button.disabled=true;fileInput.disabled=true;document.getElementById('cancel-progress').disabled=true;
   try{
    feedback.textContent='در حال آپلود فایل…';await upload();
    feedback.textContent='فایل پیوست شد؛ در حال ذخیره پیشرفت…';
-   const original=form.onsubmit;form.onsubmit=null;await original.call(form,event);form.onsubmit=original;
+   await form.onsubmit.call(form,event);
   }catch(error){feedback.textContent=error.message;}
-  finally{uploading=false;if(button)button.disabled=false;}
+  finally{uploading=false;fileInput.disabled=false;document.getElementById('cancel-progress').disabled=false;if(button)button.disabled=false;}
  },true);
  dialog.addEventListener('close',()=>{fileInput.value='';selectedAction=null;});
 })();
@@ -124,7 +133,7 @@
    const scope=document.getElementById('filter-scope')?.value||'';
    const domain=document.getElementById('filter-domain')?.value||'';
    const demo=document.getElementById('filter-demo')?.value||'0';
-   const response=await fetch('/api/method/saeenaria_portal.api.dashboard?'+new URLSearchParams({domain,is_demo:demo,mine:scope,start:'',end:''}));
+   const response=await fetch('/api/method/saeenaria_portal.api.dashboard?'+new URLSearchParams({domain,is_demo:demo,mine:scope,responsible:document.getElementById('filter-responsible')?.value||'',start:'',end:''}));
    const payload=await response.json();if(!response.ok||payload.exc)return;
    const items=payload.message?.actions||[];const names=new Set(items.map(item=>item.name));
    if(known.size){newNames=new Set(items.filter(item=>!known.has(item.name)).map(item=>item.name));}

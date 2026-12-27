@@ -51,6 +51,16 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
         filters["due_date"] = [">=", getdate(start)]
     elif end:
         filters["due_date"] = ["<=", getdate(end)]
+    people_filters = dict(filters)
+    if not mine:
+        people_filters.pop("responsible", None)
+    responsible_ids = frappe.get_list(
+        "Portal Action",
+        filters=people_filters,
+        fields=["responsible"],
+        group_by="responsible",
+        limit_page_length=0,
+    )
     actions = frappe.get_list(
         "Portal Action",
         filters=filters,
@@ -102,6 +112,7 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
         for name in {row.domain for row in actions}
     }
     user_ids = {value for row in actions for value in (row.responsible, row.completed_by) if value}
+    user_ids.update(row.responsible for row in responsible_ids if row.responsible)
     user_names = (
         {
             row.name: row.full_name or "کاربر بدون نام"
@@ -116,7 +127,11 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
         else {}
     )
     user_names.update({"Administrator": "مدیر سامانه", "Guest": "مهمان"})
+    from saeenaria_portal.attachments import action_files, editable
+
     for row in actions:
+        row["attachments"] = action_files(action_docs[row.name])
+        row["can_attach"] = editable(action_docs[row.name])
         row["review_status"] = reviews.get(row.name)
         row["responsible_name"] = (
             user_names.get(row.responsible, "کاربر بدون نام") if row.responsible else "ثبت نشده"
@@ -126,15 +141,23 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
         )
         row["domain_title"] = action_domains.get(row.domain)
         row["timing_status"] = timing_status(row)
-        row["can_update"] = bool(
-            (admin(user) or row.responsible == user)
-            and frappe.has_permission("Portal Action", "write", doc=action_docs[row.name])
-        )
+        row["can_update"] = bool((admin(user) or row.responsible == user))
     return {
         "domains": frappe.get_list(
             "Portal Domain", fields=["name", "title"], limit_page_length=100
         ),
         "actions": actions,
+        "responsibles": sorted(
+            [
+                {
+                    "name": row.responsible,
+                    "full_name": user_names.get(row.responsible, "کاربر بدون نام"),
+                }
+                for row in responsible_ids
+                if row.responsible
+            ],
+            key=lambda row: row["full_name"],
+        ),
         "user": user,
         "mine": mine,
         "today": today(),
@@ -143,7 +166,6 @@ def dashboard(domain=None, start=None, end=None, is_demo=0, mine=None, responsib
 
 def update_progress(name, status, progress, result="", obstacle="", expected_modified=None):
     doc = frappe.get_doc("Portal Action", name)
-    doc.check_permission("write")
     if not admin(frappe.session.user) and doc.responsible != frappe.session.user:
         frappe.throw("فقط مسئول اقدام می‌تواند پیشرفت آن را ثبت کند", frappe.PermissionError)
     if not expected_modified or get_datetime(expected_modified) != get_datetime(doc.modified):
@@ -159,7 +181,9 @@ def update_progress(name, status, progress, result="", obstacle="", expected_mod
         result,
         obstacle,
     )
-    doc.save()
+    # Assignment authorizes this narrow progress operation even when the user's
+    # Desk role is read-only. Document validation still restricts every field.
+    doc.save(ignore_permissions=True)
     return {"name": doc.name, "timing_status": timing_status(doc)}
 
 
@@ -254,7 +278,9 @@ def calendar_holidays(start, end):
     )
 
 
-def export_actions(names, domain=None, start=None, end=None, is_demo=0, mine=None):
+def export_actions(
+    names, domain=None, start=None, end=None, is_demo=0, mine=None, responsible=None
+):
     """Export only requested rows still visible under the caller's current scope."""
     names = frappe.parse_json(names) if isinstance(names, str) else names
     if (
@@ -264,7 +290,9 @@ def export_actions(names, domain=None, start=None, end=None, is_demo=0, mine=Non
     ):
         frappe.throw("فهرست اقدامات نامعتبر است")
     selected = set(names)
-    result = dashboard(domain=domain, start=start, end=end, is_demo=is_demo, mine=mine)
+    result = dashboard(
+        domain=domain, start=start, end=end, is_demo=is_demo, mine=mine, responsible=responsible
+    )
     rows = [row for row in result["actions"] if row.name in selected]
     if {row.name for row in rows} != selected:
         frappe.throw(

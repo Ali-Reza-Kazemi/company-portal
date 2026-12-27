@@ -18,6 +18,7 @@
     "weekday_selector",
     "weekday",
     "day_of_month",
+    "preparation_days",
     "enabled",
     "allow_external_responsible",
     "responsible_name",
@@ -128,6 +129,13 @@
       "label": "شرح اقدام و خروجی مورد انتظار",
       "fieldtype": "Text",
       "description": "جزئیات کار، روش انجام، محدوده و نتیجه‌ای که باید تحویل داده شود را بنویسید."
+    },
+    {
+      "fieldname": "preparation_days",
+      "label": "مهلت آماده‌سازی (روز تقویمی)",
+      "fieldtype": "Int",
+      "default": "0",
+      "description": "روز تناوب، شروع کار است؛ موعد پایان به تعداد این روزها و سپس تا اولین روز کاری عقب می‌رود. صفر یعنی انجام در همان روز."
     }
   ],
   "permissions": [

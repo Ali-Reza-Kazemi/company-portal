@@ -1,8 +1,11 @@
 import hashlib
 import json
+
 import frappe
-from frappe.utils import getdate, now_datetime, today, flt, cint
+from frappe.utils import cint, flt, getdate, now_datetime, today
+
 from saeenaria_portal.permissions import admin, can_domain, roles
+
 
 def private_evidence(doc):
     if doc.get("evidence"):
@@ -24,6 +27,8 @@ def validate(doc, method=None):
     director = "Company Director" in roles(user) or delegated_review
     management_doc = doc.doctype in ("Portal Report", "Portal Decision", "Portal Metric", "Portal Metric Value")
     manager = admin(user) or director
+    if doc.doctype == "Portal Template" and not 0 <= cint(doc.get("preparation_days")) <= 366:
+        frappe.throw("مهلت آماده‌سازی باید بین صفر تا ۳۶۶ روز باشد")
     if doc.doctype == "Portal Metric" and not manager:
         frappe.throw("تعریف و ویرایش شناسنامه شاخص فقط برای مدیریت مجاز است", frappe.PermissionError)
     if not can_domain(user, doc.domain, write=True) and not (director and management_doc):
@@ -61,7 +66,8 @@ def validate(doc, method=None):
             frappe.throw("نسخه مبنای گزارش موجود قابل تعویض نیست؛ گزارش تازه ثبت کنید")
         if doc.get("inventory_snapshot"):
             basis=frappe.get_doc("Portal Inventory Snapshot",doc.inventory_snapshot)
-            if not delegated_review:basis.check_permission("read")
+            if not delegated_review:
+                basis.check_permission("read")
             if basis.domain!=doc.domain or getdate(basis.period_start)!=getdate(doc.period_start) or getdate(basis.period_end)!=getdate(doc.period_end):
                 frappe.throw("دوره و حوزه گزارش با نسخه مبنا یکسان نیست")
         if doc.status in ("Approved", "Needs Revision") and (not before or doc.status != before.status) and not delegated_review:
