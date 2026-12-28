@@ -386,12 +386,24 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
             if str(sale.get("StockId")) != str(item["StockId"]):
                 continue
             expert = text(sale.get("CustomerGroupTitle")) or "بدون کارشناس/نیازمند تعیین گروه"
+            quantity = number(sale["Quantity"])
+            gross = sale.get("GrossPrice")
+            discount = sale.get("Discount")
+            list_price = number(gross) / quantity if gross is not None and quantity else None
+            discount_percent = (
+                number(discount) * 100 / number(gross)
+                if discount is not None and gross is not None and number(gross)
+                else None
+            )
             ident = (
                 stamp,
                 str(item["StockId"]),
                 ref,
                 str(sale.get("CustomerId") or 0),
                 expert,
+                key(sale.get("ItemCode")),
+                list_price,
+                discount_percent,
             )
             row = daily.setdefault(
                 ident,
@@ -413,9 +425,16 @@ def build_reports(mapping_rows, settings_rows, inventory, sales, calculated, tod
                     ExpertGroup=expert,
                     NetQty=Decimal(0),
                     NetSalesRial=Decimal(0),
+                    ListUnitPriceRial=list_price,
+                    DiscountRial=Decimal(0),
+                    DiscountPercent=discount_percent,
                 ),
             )
             add_sale(row, sale["Quantity"], sale.get("NetPrice"))
+            if row["DiscountRial"] is not None:
+                row["DiscountRial"] = (
+                    None if discount is None else row["DiscountRial"] + number(discount)
+                )
     return {
         "sediment": sediment,
         "targets": targets,

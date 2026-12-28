@@ -84,6 +84,26 @@ try:
     custom = weekly_sales(result["sediment_sales_daily"], today - timedelta(days=6), today)
     assert {row["CustomerId"]: row["NetQty"] for row in custom} == {1: -2, 2: -2, 3: 3}
     assert sum(row["NetSalesRial"] for row in custom) == 4
+    # Historical invoice prices, signed returns and distinct discount rates.
+    original_sales = sales
+    stamp = today - timedelta(days=7)
+    sales = [
+        {**sale(stamp, 5), "GrossPrice": 500, "Discount": 100},
+        {**sale(stamp, 2), "GrossPrice": 200, "Discount": 40},
+        {**sale(stamp, 1), "GrossPrice": 100, "Discount": 10},
+        {**sale(stamp + timedelta(days=1), -2), "GrossPrice": -200, "Discount": -40},
+        sale(stamp + timedelta(days=2), 1),
+    ]
+    priced = reports()[1]["weekly"]
+    twenty = next(r for r in priced if r["DocumentDate"] == stamp and r["DiscountPercent"] == 20)
+    assert twenty["ListUnitPriceRial"] == 100
+    assert twenty["NetQty"] == 7 and twenty["DiscountRial"] == 140
+    assert next(r for r in priced if r["DiscountPercent"] == 10)["NetQty"] == 1
+    returned = next(r for r in priced if r["NetQty"] < 0)
+    assert (returned["ListUnitPriceRial"], returned["DiscountRial"], returned["DiscountPercent"]) == (100, -40, 20)
+    unknown = next(r for r in priced if r["DocumentDate"] == stamp + timedelta(days=2))
+    assert all(unknown[f] is None for f in ("ListUnitPriceRial", "DiscountRial", "DiscountPercent"))
+    sales = original_sales
     missing = [{**r, "UnitPrice": None} for r in inventory]
     assert reports(inv=missing)[1]["sediment"][0]["ExcessInventoryValueRial"] is None
     _, changed = reports(
