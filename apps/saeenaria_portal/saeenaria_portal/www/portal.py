@@ -10,6 +10,7 @@ def get_context(context):
         raise frappe.Redirect
     context.no_cache = 1
     context.csrf_token = frappe.sessions.get_csrf_token()
+    context.portal_user_id = frappe.session.user
 
     from saeenaria_portal.permissions import admin, roles, managed_domains
     context.portal_user_name = frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user

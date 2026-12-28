@@ -38,6 +38,7 @@ for path in [*APP.rglob("*.py"), *ROOT.joinpath("docker").glob("*.py")]:
     ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
 for path in APP.joinpath("public", "js").glob("*.js"):
     run("node", "--check", str(path))
+run("node", "docker/test-action-entry.js")
 parser = InlineScripts()
 parser.feed(APP.joinpath("www", "portal.html").read_text(encoding="utf-8"))
 for script in parser.scripts:

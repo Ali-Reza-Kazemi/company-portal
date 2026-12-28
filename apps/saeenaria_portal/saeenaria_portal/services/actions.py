@@ -1,7 +1,10 @@
 """Actions services; authorization is enforced inside each operation."""
 
 import csv
+import hashlib
 import io
+import json
+import re
 
 import frappe
 from frappe.utils import get_datetime, getdate, today
@@ -194,6 +197,8 @@ def update_progress(
 
 def save_action(data):
     data = frappe.parse_json(data)
+    if not isinstance(data, dict):
+        frappe.throw("اطلاعات اقدام نامعتبر است")
     allowed = {
         "title",
         "description",
@@ -217,7 +222,61 @@ def save_action(data):
         doc.update(values)
         doc.save()
     else:
-        doc = frappe.get_doc({"doctype": "Portal Action", **values}).insert()
+        title = values.get("title")
+        if not isinstance(title, str) or not title.strip():
+            frappe.throw("لطفاً عنوان کار را وارد کنید")
+        values["title"] = title.strip()
+        request_key = data.get("request_key")
+        if request_key is None:
+            # Keep older API clients compatible; the portal always supplies a key.
+            return frappe.get_doc({"doctype": "Portal Action", **values}).insert().name
+        if not isinstance(request_key, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{16,128}", request_key
+        ):
+            frappe.throw("شناسه درخواست ثبت نامعتبر است؛ صفحه را تازه کنید")
+        user = frappe.session.user
+        submission_key = hashlib.sha256((user + ":" + request_key).encode()).hexdigest()
+        submission_hash = hashlib.sha256(
+            json.dumps(values, sort_keys=True, ensure_ascii=False, default=str).encode()
+        ).hexdigest()
+
+        def existing_submission(lock=False):
+            name = frappe.db.get_value(
+                "Portal Action", {"submission_key": submission_key}, "name", for_update=lock
+            )
+            if not name:
+                return None
+            saved = frappe.get_doc("Portal Action", name)
+            saved.check_permission("read")
+            if saved.owner != user or saved.submission_hash != submission_hash:
+                frappe.throw(
+                    "این درخواست قبلاً با شناسه «"
+                    + name
+                    + "» ثبت شده است. برای تغییر، همان کار را ویرایش کنید؛ کار تازه‌ای ساخته نشد."
+                )
+            return name
+
+        existing = existing_submission()
+        if existing:
+            return existing
+        savepoint = "action_submit_" + frappe.generate_hash(length=12)
+        frappe.db.savepoint(savepoint)
+        try:
+            doc = frappe.get_doc(
+                {
+                    "doctype": "Portal Action",
+                    **values,
+                    "submission_key": submission_key,
+                    "submission_hash": submission_hash,
+                }
+            ).insert()
+        except (frappe.UniqueValidationError, frappe.DuplicateEntryError):
+            frappe.db.rollback(save_point=savepoint)
+            existing = existing_submission(lock=True)
+            if not existing:
+                raise
+            frappe.clear_last_message()
+            return existing
     return doc.name
 
 

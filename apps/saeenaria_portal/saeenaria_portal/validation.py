@@ -7,6 +7,10 @@ def validate_action(doc, method=None):
     validate_policy(doc)
     user = frappe.session.user
     previous = doc.get_doc_before_save()
+    if not isinstance(doc.title, str) or not doc.title.strip():
+        frappe.throw("لطفاً عنوان کار را وارد کنید")
+    if previous and any(doc.get(field) != previous.get(field) for field in ("submission_key", "submission_hash")):
+        frappe.throw("شناسه درخواست ثبت قابل تغییر نیست", frappe.PermissionError)
     external_self = bool(previous and previous.responsible==user and doc.responsible==user and previous.domain==doc.domain)
     if external_self and not can_domain(user,doc.domain,write=True):
         for key in ("domain","responsible","title","description","due_date","start_date","priority","is_demo","schedule_key","allow_external_responsible"):

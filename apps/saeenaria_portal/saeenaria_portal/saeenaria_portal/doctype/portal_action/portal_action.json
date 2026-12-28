@@ -30,7 +30,9 @@
     "completion_due_date",
     "allow_external_responsible",
     "require_manager_review",
-    "review_requested"
+    "review_requested",
+    "submission_key",
+    "submission_hash"
   ],
   "fields": [
     {
@@ -196,6 +198,23 @@
       "fieldtype": "Check",
       "default": "0",
       "read_only": 1
+    },
+    {
+      "fieldname": "submission_key",
+      "label": "شناسه درخواست ثبت",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "submission_hash",
+      "label": "اثر انگشت درخواست ثبت",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1
     }
   ],
   "permissions": [
