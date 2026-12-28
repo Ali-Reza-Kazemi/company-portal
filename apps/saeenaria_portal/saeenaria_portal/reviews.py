@@ -146,8 +146,11 @@ def can_review(review, user):
         return False
     if review.status == "Not Required":
         return False
-    if user == "Guest" or user == review.employee:
+    if user == "Guest":
         return False
+    if user == review.employee:
+        # Managers may review their own work within their management scope.
+        return assignable(review, user)
     if leadership(user):
         return True
     if review.reviewer:
